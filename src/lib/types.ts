@@ -1,0 +1,67 @@
+export type TitleType = 'movie' | 'series';
+export type TitleStatus = 'planned' | 'watching' | 'completed' | 'watched';
+
+export interface TitleRow {
+  id: number;
+  name: string;
+  type: TitleType;
+  genre: string;
+  year: number | null;
+  color: number;
+  rating: number;
+  watched: number;
+  watched_at: string | null;
+  created_at: string;
+  season_count: number;
+  episode_count: number;
+  watched_episodes: number;
+  last_episode_at: string | null;
+}
+
+export interface Title extends TitleRow {
+  status: TitleStatus;
+}
+
+export interface SeasonRow {
+  id: number;
+  title_id: number;
+  number: number;
+  episode_count: number;
+  watched_count: number;
+}
+
+export interface EpisodeRow {
+  id: number;
+  season_id: number;
+  title_id: number;
+  number: number;
+  name: string | null;
+  watched: number;
+  watched_at: string | null;
+}
+
+export type LogKind = 'movie' | 'episode' | 'rewatch';
+
+export interface LogRow {
+  id: number;
+  title_id: number;
+  episode_id: number | null;
+  kind: LogKind;
+  points: number;
+  day: string;
+  created_at: string;
+  title_name: string;
+  title_color: number;
+  title_type: TitleType;
+  season_number: number | null;
+  episode_number: number | null;
+  episode_name: string | null;
+}
+
+export interface Snapshot {
+  titles: Title[];
+  logs: LogRow[];
+  days: string[];
+  xp: number;
+  dbSize: number;
+}

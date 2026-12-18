@@ -1,0 +1,17 @@
+node_modules/
+dist/
+www/
+build-win/
+release/
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+android/build/
+android/assets/
+android/bin/
+android/gen/
+*.class
+*.dex
+*.apk.idsig
+android/*.keystore
