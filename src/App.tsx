@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect } from 'react';
 import {
   BarChart3,
   Check,
@@ -27,6 +27,28 @@ const NAV_ITEMS: { key: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { key: 'stats', label: 'آمار', icon: BarChart3 },
 ];
 
+const MARQUEE_PHRASES = 8;
+
+function Marquee() {
+  const group = (
+    <div className="marquee-group">
+      {Array.from({ length: MARQUEE_PHRASES }, (_, i) => (
+        <span key={i}>
+          فیلم ببین <i>★</i> امتیاز بده <i>★</i> لِوِل بگیر <i>★</i> پوستر بذار <i>★</i>
+        </span>
+      ))}
+    </div>
+  );
+  return (
+    <div className="marquee" aria-hidden="true">
+      <div className="marquee-track">
+        {group}
+        {group}
+      </div>
+    </div>
+  );
+}
+
 function Toasts() {
   const { toasts } = useApp();
   if (toasts.length === 0) return null;
@@ -54,17 +76,18 @@ function LevelUpOverlay({ level, onClose }: { level: number; onClose: () => void
   const info = levelInfo(xpForLevel(level));
   return (
     <Modal onClose={onClose} className="levelup-card">
-      <div className="levelup-glow" aria-hidden="true" />
-      <div className="levelup-emoji">{info.emoji}</div>
+      <div className="levelup-emoji" aria-hidden="true">
+        {info.emoji}
+      </div>
       <div className="levelup-kicker">
-        <PartyPopper size={16} /> لِوِل شدی!
+        <PartyPopper size={15} /> لِوِل شدی!
       </div>
       <h2 className="levelup-title">
         لِوِل {faDigits(level)} — {info.title}
       </h2>
       <p className="levelup-text">
-        تبریک! با تماشای فیلم‌ها و سریال‌ها به لِوِل جدید رسیدی. {faNum(info.span)} امتیاز دیگه تا لِوِل {faDigits(level + 1)} باقی
-        مونده؛ ادامه بده!
+        تبریک! با تماشای فیلم‌ها و سریال‌ها به لِوِل جدید رسیدی. {faNum(info.span)} امتیاز دیگه تا لِوِل {faDigits(level + 1)}{' '}
+        باقی مونده؛ ادامه بده!
       </p>
       <button type="button" className="btn btn-gold btn-lg" onClick={onClose}>
         عالیه، ادامه می‌دیم!
@@ -77,7 +100,7 @@ function LoadingScreen() {
   return (
     <div className="splash">
       <div className="splash-logo">
-        <Clapperboard size={34} />
+        <Clapperboard size={32} />
       </div>
       <div className="splash-name">سینما لِوِل</div>
       <div className="splash-sub">در حال باز کردن دیتابیس SQLite…</div>
@@ -87,19 +110,9 @@ function LoadingScreen() {
 }
 
 function Shell() {
-  const {
-    ready,
-    error,
-    tab,
-    setTab,
-    detailId,
-    openAdd,
-    level,
-    levelUp,
-    dismissLevelUp,
-  } = useApp();
+  const { ready, error, tab, setTab, detailId, openAdd, level, levelUp, dismissLevelUp } = useApp();
 
-  // Close the level-up overlay automatically if the user navigates away/detail changes.
+  // Close the level-up overlay automatically if the user leaves it hanging.
   useEffect(() => {
     if (levelUp == null) return;
     const t = window.setTimeout(() => dismissLevelUp(), 12000);
@@ -121,86 +134,68 @@ function Shell() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-logo">
-            <Clapperboard size={22} />
-          </div>
-          <div>
-            <div className="brand-name">سینما لِوِل</div>
-            <div className="brand-sub">دفترچهٔ تماشا</div>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => setTab('dashboard')}
+            aria-label="سینما لِوِل — داشبورد"
+          >
+            <span className="brand-mark">
+              <Clapperboard size={22} />
+            </span>
+            <span className="brand-text">
+              <span className="brand-name">سینما لِوِل</span>
+              <span className="brand-sub">دفترچهٔ تماشا</span>
+            </span>
+          </button>
+
+          <nav className="top-nav" aria-label="ناوبری اصلی">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = detailId == null && tab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`top-tab ${active ? 'active' : ''}`}
+                  onClick={() => setTab(item.key)}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="topbar-end">
+            <button
+              type="button"
+              className="level-chip"
+              onClick={() => setTab('stats')}
+              aria-label={`لِوِل ${faDigits(level.level)} — مشاهدهٔ آمار`}
+            >
+              <span className="level-chip-emoji" aria-hidden="true">
+                {level.emoji}
+              </span>
+              <span className="level-chip-text">
+                <b>لِوِل {faDigits(level.level)}</b>
+                <small>{level.title}</small>
+              </span>
+            </button>
+            <button type="button" className="btn btn-gold top-add" onClick={openAdd}>
+              <Plus size={17} /> افزودن
+            </button>
           </div>
         </div>
+        <Marquee />
+      </header>
 
-        <nav className="side-nav" aria-label="ناوبری اصلی">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = detailId == null && tab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                className={`nav-item ${active ? 'active' : ''}`}
-                onClick={() => setTab(item.key)}
-                aria-current={active ? 'page' : undefined}
-              >
-                <Icon size={19} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <button type="button" className="btn btn-gold btn-block side-add" onClick={openAdd}>
-          <Plus size={18} /> افزودن فیلم / سریال
-        </button>
-
-        <div className="side-spacer" />
-
-        <button type="button" className="side-level card" onClick={() => setTab('stats')} aria-label="مشاهدهٔ آمار لِوِل">
-          <div className="side-level-top">
-            <div className="side-level-orb" style={{ '--p': `${Math.round(level.progress * 360)}deg` } as CSSProperties}>
-              <span className="side-level-emoji">{level.emoji}</span>
-            </div>
-            <div>
-              <div className="side-level-name">لِوِل {faDigits(level.level)}</div>
-              <div className="side-level-title">{level.title}</div>
-            </div>
-          </div>
-          <div className="progress">
-            <div className="progress-fill tone-gold" style={{ width: `${level.progress * 100}%` }} />
-          </div>
-          <div className="side-level-meta">
-            <span>{faNum(level.xp)} امتیاز</span>
-            <span>{faNum(level.remaining)} تا لِوِل بعد</span>
-          </div>
-        </button>
-      </aside>
-
-      <div className="main">
-        <header className="topbar">
-          <div className="topbar-brand">
-            <div className="brand-logo small">
-              <Clapperboard size={18} />
-            </div>
-            <span>سینما لِوِل</span>
-          </div>
-          <button type="button" className="topbar-level" onClick={() => setTab('stats')}>
-            <span>{level.emoji}</span> لِوِل {faDigits(level.level)}
-          </button>
-        </header>
-        <main className="content" key={detailId != null ? `detail-${detailId}` : tab}>
-          {detailId != null ? (
-            <Detail />
-          ) : tab === 'dashboard' ? (
-            <Dashboard />
-          ) : tab === 'library' ? (
-            <Library />
-          ) : (
-            <Stats />
-          )}
-        </main>
-      </div>
+      <main className="content" key={detailId != null ? `detail-${detailId}` : tab}>
+        {detailId != null ? <Detail /> : tab === 'dashboard' ? <Dashboard /> : tab === 'library' ? <Library /> : <Stats />}
+      </main>
 
       <nav className="bottom-nav" aria-label="ناوبری موبایل">
         {NAV_ITEMS.map((item) => {
@@ -210,11 +205,11 @@ function Shell() {
             <button
               key={item.key}
               type="button"
-              className={active ? 'active' : ''}
+              className={`bottom-tab ${active ? 'active' : ''}`}
               onClick={() => setTab(item.key)}
               aria-current={active ? 'page' : undefined}
             >
-              <Icon size={21} />
+              <Icon size={20} />
               <span>{item.label}</span>
             </button>
           );
@@ -223,7 +218,7 @@ function Shell() {
 
       {detailId == null && tab !== 'stats' && (
         <button type="button" className="fab" onClick={openAdd} aria-label="افزودن فیلم یا سریال">
-          <Plus size={26} />
+          <Plus size={25} strokeWidth={2.6} />
         </button>
       )}
 

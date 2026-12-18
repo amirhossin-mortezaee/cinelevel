@@ -22,7 +22,7 @@ try {
             $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
             $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
             $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
-            $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#05060C'))
+            $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#f2e7d3'))
             $g.DrawImage($src, 0, 0, $size, $size)
         } finally {
             $g.Dispose()

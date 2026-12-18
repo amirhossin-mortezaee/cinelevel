@@ -8,6 +8,7 @@ export interface TitleRow {
   genre: string;
   year: number | null;
   color: number;
+  poster: string | null;
   rating: number;
   watched: number;
   watched_at: string | null;

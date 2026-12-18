@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Clapperboard, Minus, Plus, Star, Tv, X } from 'lucide-react';
 import { paletteFor } from '../lib/constants';
 import { faDigits } from '../lib/format';
@@ -6,40 +7,60 @@ import type { TitleType } from '../lib/types';
 
 /* ------------------------------- Cover ------------------------------- */
 
-export function Cover({
+export const Cover = memo(function Cover({
   name,
   color,
   type,
+  poster,
   className = '',
   style,
   showLetter = true,
+  eager = false,
 }: {
   name: string;
   color: number;
   type: TitleType;
+  poster?: string | null;
   className?: string;
   style?: CSSProperties;
   showLetter?: boolean;
+  eager?: boolean;
 }) {
   const [c1, c2] = paletteFor(color);
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
+  const showPoster = !!poster && brokenSrc !== poster;
   const letter = (name.trim()[0] || '؟').toUpperCase();
+
   return (
     <div
-      className={`cover ${className}`}
-      style={{ background: `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`, ...style }}
+      className={`cover ${showPoster ? 'has-poster' : ''} ${className}`}
+      style={{ background: `linear-gradient(140deg, ${c1} 0%, ${c2} 100%)`, ...style }}
       aria-hidden="true"
     >
-      <div className="cover-glow" />
-      <div className="cover-lines" />
-      {showLetter && <span className="cover-letter">{letter}</span>}
-      <span className="cover-type-icon">
-        {type === 'movie' ? <Clapperboard size={18} /> : <Tv size={18} />}
-      </span>
+      {showPoster ? (
+        <img
+          className="cover-img"
+          src={poster ?? undefined}
+          alt=""
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          draggable={false}
+          onError={() => setBrokenSrc(poster ?? null)}
+        />
+      ) : (
+        <>
+          <span className="cover-art" />
+          {showLetter && <span className="cover-letter">{letter}</span>}
+          <span className="cover-kind">{type === 'movie' ? <Clapperboard size={15} /> : <Tv size={15} />}</span>
+        </>
+      )}
     </div>
   );
-}
+});
 
 /* ------------------------------ Progress ------------------------------ */
+
+export type ProgressTone = 'gold' | 'red' | 'teal' | 'violet' | 'blue';
 
 export function ProgressBar({
   value,
@@ -48,11 +69,17 @@ export function ProgressBar({
 }: {
   value: number;
   className?: string;
-  tone?: 'gold' | 'teal' | 'violet';
+  tone?: ProgressTone;
 }) {
   const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0)) * 100;
   return (
-    <div className={`progress ${className}`} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <div
+      className={`progress ${className}`}
+      role="progressbar"
+      aria-valuenow={Math.round(pct)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <div className={`progress-fill tone-${tone}`} style={{ width: `${pct}%` }} />
     </div>
   );
@@ -91,21 +118,11 @@ export function Stars({
               onChange(n === value ? 0 : n);
             }}
           >
-            <Star size={size} strokeWidth={1.8} fill={filled ? 'currentColor' : 'none'} />
+            <Star size={size} strokeWidth={2} fill={filled ? 'currentColor' : 'none'} />
           </button>
         );
       })}
     </div>
-  );
-}
-
-export function RatingBadge({ rating }: { rating: number }) {
-  if (!rating) return null;
-  return (
-    <span className="rating-badge" title={`امتیاز ${faDigits(rating)} از ۱۰`}>
-      <Star size={13} fill="currentColor" strokeWidth={0} />
-      {faDigits(rating)}
-    </span>
   );
 }
 
@@ -135,7 +152,7 @@ export function Modal({
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
@@ -145,7 +162,8 @@ export function Modal({
       <div className={`modal-card ${className}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -154,7 +172,7 @@ export function ModalHeader({ title, onClose, id }: { title: string; onClose: ()
     <div className="modal-head">
       <h3 id={id}>{title}</h3>
       <button type="button" className="icon-btn" onClick={onClose} aria-label="بستن">
-        <X size={20} />
+        <X size={19} />
       </button>
     </div>
   );
@@ -183,7 +201,7 @@ export function ConfirmDialog({
     <Modal onClose={onClose} className="modal-sm">
       <ModalHeader title={title} onClose={onClose} />
       <div className="confirm-body">{message}</div>
-      <div className="modal-actions">
+      <div className="modal-actions modal-actions-end">
         <button type="button" className={`btn ${danger ? 'btn-danger' : 'btn-gold'}`} onClick={onConfirm}>
           {confirmLabel}
         </button>
@@ -203,22 +221,38 @@ export function Stepper({
   max = 100,
   onChange,
   label,
+  size = 'md',
 }: {
   value: number;
   min?: number;
   max?: number;
   onChange: (v: number) => void;
   label?: string;
+  size?: 'md' | 'sm';
 }) {
   const clamp = (v: number) => Math.max(min, Math.min(max, Math.round(v) || min));
   return (
-    <div className="stepper" aria-label={label}>
-      <button type="button" className="step-btn" onClick={() => onChange(clamp(value + 1))} disabled={value >= max} aria-label="افزایش">
-        <Plus size={16} />
+    <div className={`stepper ${size === 'sm' ? 'stepper-sm' : ''}`} role="group" aria-label={label}>
+      <button
+        type="button"
+        className="step-btn"
+        onClick={() => onChange(clamp(value + 1))}
+        disabled={value >= max}
+        aria-label="افزایش"
+      >
+        <Plus size={size === 'sm' ? 14 : 16} strokeWidth={2.6} />
       </button>
-      <span className="step-value">{faDigits(value)}</span>
-      <button type="button" className="step-btn" onClick={() => onChange(clamp(value - 1))} disabled={value <= min} aria-label="کاهش">
-        <Minus size={16} />
+      <span className="step-value" aria-live="polite">
+        {faDigits(value)}
+      </span>
+      <button
+        type="button"
+        className="step-btn"
+        onClick={() => onChange(clamp(value - 1))}
+        disabled={value <= min}
+        aria-label="کاهش"
+      >
+        <Minus size={size === 'sm' ? 14 : 16} strokeWidth={2.6} />
       </button>
     </div>
   );
@@ -256,17 +290,6 @@ export function SectionHeader({ title, action }: { title: string; action?: React
       {action}
     </div>
   );
-}
-
-/* ------------------------------ Focus trap? --------------------------- */
-// (intentionally lightweight — modals close on Esc/backdrop click)
-
-export function usePrevious<T>(value: T): T | undefined {
-  const ref = useRef<T | undefined>(undefined);
-  useEffect(() => {
-    ref.current = value;
-  }, [value]);
-  return ref.current;
 }
 
 export { Check };

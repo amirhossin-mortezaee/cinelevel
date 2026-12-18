@@ -15,7 +15,10 @@ export interface Toast {
 
 interface Actions {
   addTitle: (input: NewTitleInput) => Promise<number | undefined>;
-  updateTitle: (id: number, data: { name: string; genre: string; year: number | null; color: number }) => Promise<void>;
+  updateTitle: (
+    id: number,
+    data: { name: string; genre: string; year: number | null; color: number; poster: string | null },
+  ) => Promise<void>;
   deleteTitle: (id: number) => Promise<void>;
   rate: (id: number, rating: number) => Promise<void>;
   setMovieWatched: (id: number, watched: boolean) => Promise<void>;
@@ -24,6 +27,8 @@ interface Actions {
   setSeasonWatched: (id: number, watched: boolean) => Promise<void>;
   watchNext: (titleId: number) => Promise<void>;
   addSeason: (titleId: number, episodes: number) => Promise<void>;
+  setSeasonEpisodes: (seasonId: number, count: number) => Promise<number>;
+  deleteSeason: (seasonId: number) => Promise<void>;
   addEpisode: (seasonId: number, titleId: number, name: string | null) => Promise<void>;
   seedDemo: () => Promise<void>;
   clearAll: () => Promise<void>;
@@ -185,6 +190,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     addSeason: async (titleId, eps) => {
       await applyMutation(() => db.addSeason(titleId, eps));
+    },
+    setSeasonEpisodes: async (seasonId, count) => {
+      const res = await applyMutation(() => db.setSeasonEpisodeCount(seasonId, count));
+      return res.removedWatched ?? 0;
+    },
+    deleteSeason: async (seasonId) => {
+      await applyMutation(() => db.deleteSeason(seasonId));
     },
     addEpisode: async (seasonId, titleId, name) => {
       await applyMutation(() => db.addEpisode(seasonId, titleId, name));

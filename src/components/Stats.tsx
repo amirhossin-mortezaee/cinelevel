@@ -28,7 +28,7 @@ import {
 import { LEVEL_EMOJIS, LEVEL_TITLES, levelInfo, xpForLevel } from '../lib/level';
 import { computeActivity, computeStreak, genreBreakdown, topRated } from '../lib/stats';
 import { useApp } from '../lib/state';
-import { ConfirmDialog, ProgressBar, SectionHeader } from './bits';
+import { ConfirmDialog, Cover, ProgressBar, SectionHeader } from './bits';
 
 export default function Stats() {
   const { snapshot, level, actions, openTitle } = useApp();
@@ -44,7 +44,7 @@ export default function Stats() {
   const activity = computeActivity(logs, 14);
   const maxXp = Math.max(1, ...activity.map((a) => a.xp));
   const genres = genreBreakdown(titles);
-  const maxGenre = Math.max(1, ...genres.length ? genres.map((g) => g.count) : [1]);
+  const maxGenre = Math.max(1, ...(genres.length ? genres.map((g) => g.count) : [1]));
   const totalEngaged = genres.reduce((s, g) => s + g.count, 0);
   const top = topRated(titles, 5);
   const streak = computeStreak(days);
@@ -70,40 +70,43 @@ export default function Stats() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>آمار و دستاوردها</h1>
+          <span className="eyebrow">آمار و دستاوردها</span>
+          <h1>کارنامهٔ سینمایی</h1>
           <p className="page-sub">هر چی دیده‌ای، امتیاز داده‌ای و ساخته‌ای اینجا خلاصه شده.</p>
         </div>
       </div>
 
       {/* Level summary strip */}
-      <section className="card stats-level">
-        <div className="stats-level-badge">
-          <span className="stats-level-emoji">{level.emoji}</span>
+      <section className="level-strip card">
+        <div className="level-strip-id">
+          <span className="level-strip-emoji" aria-hidden="true">
+            {level.emoji}
+          </span>
           <div>
-            <div className="stats-level-kicker">لِوِل {faDigits(level.level)}</div>
-            <div className="stats-level-title">{level.title}</div>
+            <span className="eyebrow">لِوِل {faDigits(level.level)}</span>
+            <strong>{level.title}</strong>
           </div>
         </div>
-        <div className="stats-level-progress">
-          <ProgressBar value={level.progress} />
-          <div className="stats-level-meta">
+        <div className="level-strip-meter">
+          <ProgressBar value={level.progress} tone="red" />
+          <div className="level-strip-meta">
             <span>
               {faNum(level.xp)} امتیاز • {faNum(Math.round(level.gainedInLevel))} از {faNum(level.span)} در این لِوِل
             </span>
             <span>{faNum(level.remaining)} امتیاز تا لِوِل {faDigits(level.level + 1)}</span>
           </div>
         </div>
-        <div className="stats-level-chips">
-          <span className="chip chip-gold">
+        <div className="level-strip-chips">
+          <span className="pill pill-gold">
             <Sparkles size={14} /> {faNum(level.xp)} امتیاز
           </span>
-          <span className="chip chip-flame">
+          <span className="pill pill-red">
             <Flame size={14} /> {faNum(streak)} روز پیاپی
           </span>
         </div>
       </section>
 
-      <div className="stats-layout">
+      <div className="stats-grid">
         {/* Activity */}
         <section className="card stats-card span-2">
           <SectionHeader
@@ -116,7 +119,7 @@ export default function Stats() {
           />
           <div className="chart" role="img" aria-label="نمودار امتیاز ۱۴ روز اخیر">
             {activity.map((d) => {
-              const h = d.xp > 0 ? Math.max(10, (d.xp / maxXp) * 100) : 3;
+              const h = d.xp > 0 ? Math.max(8, (d.xp / maxXp) * 100) : 0;
               return (
                 <div
                   key={d.key}
@@ -124,7 +127,7 @@ export default function Stats() {
                   title={`${faFullDate(parseDayKey(d.key).toISOString())} — ${faNum(d.xp)} امتیاز`}
                 >
                   <span className="chart-xp">{d.xp > 0 ? faDigits(d.xp) : ''}</span>
-                  <div className="chart-bar-wrap">
+                  <div className="chart-track">
                     <div className="chart-bar" style={{ height: `${h}%` }} />
                   </div>
                   <span className="chart-label">{faDayOfMonth(d.key)}</span>
@@ -135,10 +138,10 @@ export default function Stats() {
           </div>
           <div className="chart-legend">
             <span>
-              <i className="legend-dot today" /> امروز
+              <i className="legend-sq today" /> امروز
             </span>
             <span>
-              <i className="legend-dot" /> امتیاز روزانه (XP)
+              <i className="legend-sq" /> امتیاز روزانه (XP)
             </span>
           </div>
         </section>
@@ -161,7 +164,8 @@ export default function Stats() {
                     />
                   </div>
                   <span className="genre-count">
-                    {faNum(g.count)} <em>({faDigits(Math.round((g.count / Math.max(1, totalEngaged)) * 100))}٪)</em>
+                    {faNum(g.count)}{' '}
+                    <em>({faDigits(Math.round((g.count / Math.max(1, totalEngaged)) * 100))}٪)</em>
                   </span>
                 </div>
               ))}
@@ -174,22 +178,22 @@ export default function Stats() {
           <SectionHeader title="وضعیت کتابخانه" />
           <div className="status-grid">
             <div className="status-tile">
-              <Film size={18} />
+              <Film size={17} />
               <strong>{faNum(moviesWatched)}</strong>
               <span>فیلم دیده‌شده</span>
             </div>
             <div className="status-tile">
-              <ListVideo size={18} />
+              <ListVideo size={17} />
               <strong>{faNum(episodesWatched)}</strong>
               <span>قسمت دیده‌شده</span>
             </div>
             <div className="status-tile">
-              <Tv size={18} />
+              <Tv size={17} />
               <strong>{faNum(seriesWatching)}</strong>
               <span>سریال در حال تماشا</span>
             </div>
             <div className="status-tile">
-              <Check size={18} />
+              <Check size={17} />
               <strong>{faNum(seriesCompleted)}</strong>
               <span>سریال تمام‌شده</span>
             </div>
@@ -223,8 +227,8 @@ export default function Stats() {
             <div className="top-list">
               {top.map((t, i) => (
                 <button key={t.id} type="button" className="top-row" onClick={() => openTitle(t.id)}>
-                  <span className={`top-rank top-rank-${i + 1}`}>{faDigits(i + 1)}</span>
-                  <span className={`top-dot grad-${t.color % 10}`} />
+                  <span className={`top-rank r${i + 1}`}>{faDigits(i + 1)}</span>
+                  <Cover name={t.name} color={t.color} type={t.type} poster={t.poster} className="top-cover" />
                   <span className="top-info">
                     <span className="top-name">{t.name}</span>
                     <span className="top-meta">
@@ -232,7 +236,7 @@ export default function Stats() {
                     </span>
                   </span>
                   <span className="top-score">
-                    <Star size={14} fill="currentColor" strokeWidth={0} /> {faDigits(t.rating)}
+                    <Star size={13} fill="currentColor" strokeWidth={0} /> {faDigits(t.rating)}
                   </span>
                 </button>
               ))}
@@ -242,7 +246,7 @@ export default function Stats() {
 
         {/* Level ladder */}
         <section className="card stats-card">
-          <SectionHeader title="نردبان لِوِل‌ها" action={<Award size={17} />} />
+          <SectionHeader title="نردبان لِوِل‌ها" action={<Award size={18} />} />
           <div className="ladder">
             {LEVEL_TITLES.map((lvlTitle, idx) => {
               const l = idx + 1;
@@ -267,22 +271,21 @@ export default function Stats() {
         </section>
 
         {/* Backup & database */}
-        <section className="card stats-card span-2">
+        <section className="card stats-card span-all">
           <SectionHeader title="دیتابیس و پشتیبان‌گیری" action={<Database size={17} />} />
           <div className="backup-grid">
             <div className="backup-info">
-              <div className="backup-engine">
+              <div className="backup-badges">
                 <span className="backup-badge">
-                  <HardDrive size={15} /> SQLite لوکال
+                  <HardDrive size={14} /> SQLite لوکال
                 </span>
-                <span className="backup-badge">
-                  {faNum(logs.length)} رکورد تماشا
-                </span>
+                <span className="backup-badge">{faNum(logs.length)} رکورد تماشا</span>
                 <span className="backup-badge">{formatBytes(dbSize)}</span>
               </div>
               <p>
-                همهٔ داده‌ها در یک دیتابیس واقعی SQLite روی همین دستگاه ذخیره می‌شن؛ بدون سرور و بدون حساب کاربری. با دکمهٔ
-                روبه‌رو می‌تونی یه فایل <code>.sqlite</code> پشتیبان بگیری یا پشتیبان قبلی رو برگردونی.
+                همهٔ داده‌ها — از جمله عکس‌های پوستر و قسمت‌های هر فصل — در یک دیتابیس واقعی SQLite روی همین دستگاه ذخیره
+                می‌شن؛ بدون سرور و بدون حساب کاربری. با دکمه‌های روبه‌رو می‌تونی یه فایل <code>.sqlite</code> پشتیبان بگیری یا
+                پشتیبان قبلی رو برگردونی.
               </p>
             </div>
             <div className="backup-actions">
@@ -303,7 +306,7 @@ export default function Stats() {
           </div>
           <div className="danger-zone">
             <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => setConfirmClear(true)}>
-              <Trash2 size={15} /> پاک کردن همهٔ داده‌ها
+              <Trash2 size={14} /> پاک کردن همهٔ داده‌ها
             </button>
           </div>
         </section>
@@ -314,8 +317,8 @@ export default function Stats() {
           title="پاک کردن همهٔ داده‌ها"
           message={
             <p>
-              همهٔ فیلم‌ها، سریال‌ها، قسمت‌ها، امتیازها و تاریخچهٔ تماشا حذف می‌شن و لِوِلت به ۱ برمی‌گرده. این کار برگشت‌پذیر
-              نیست — اگه لازم داری اول پشتیبان بگیر.
+              همهٔ فیلم‌ها، سریال‌ها، قسمت‌ها، عکس‌ها، امتیازها و تاریخچهٔ تماشا حذف می‌شن و لِوِلت به ۱ برمی‌گرده. این کار
+              برگشت‌پذیر نیست — اگه لازم داری اول پشتیبان بگیر.
             </p>
           }
           confirmLabel="بله، همه‌چیز پاک بشه"

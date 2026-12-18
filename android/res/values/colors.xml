@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#05060C</color>
-    <color name="gold">#F6C453</color>
+    <color name="bg">#F2E7D3</color>
+    <color name="gold">#F2A516</color>
+    <color name="red">#D8392B</color>
 </resources>

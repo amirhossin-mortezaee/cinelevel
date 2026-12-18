@@ -55,17 +55,17 @@ public class MainActivity extends Activity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     final Window window = getWindow();
-    window.setStatusBarColor(Color.parseColor("#05060c"));
-    window.setNavigationBarColor(Color.parseColor("#05060c"));
+    window.setStatusBarColor(Color.parseColor("#f2e7d3"));
+    window.setNavigationBarColor(Color.parseColor("#f2e7d3"));
     if (Build.VERSION.SDK_INT >= 23) {
       int flags = window.getDecorView().getSystemUiVisibility();
-      flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-      if (Build.VERSION.SDK_INT >= 26) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+      flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+      if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
       window.getDecorView().setSystemUiVisibility(flags);
     }
 
     webView = new WebView(this);
-    webView.setBackgroundColor(Color.parseColor("#05060c"));
+    webView.setBackgroundColor(Color.parseColor("#f2e7d3"));
     final WebSettings s = webView.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -115,10 +115,28 @@ public class MainActivity extends Activity {
             filePathCallback = callback;
             final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
+            final String[] accept = params != null ? params.getAcceptTypes() : null;
+            String mime = "*/*";
+            String chooserTitle = "انتخاب فایل";
+            if (accept != null && accept.length > 0 && accept[0] != null && !accept[0].trim().isEmpty()) {
+              final String a = accept[0].trim().toLowerCase();
+              if (a.startsWith("image/")) {
+                mime = "image/*";
+                chooserTitle = "انتخاب عکس پوستر";
+              } else if (a.contains("sqlite") || a.contains(".db")) {
+                mime = "*/*";
+                chooserTitle = "انتخاب فایل پشتیبان";
+              } else {
+                mime = a;
+              }
+            }
+            intent.setType(mime);
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "application/x-sqlite3", "application/octet-stream"});
+            if ("image/*".equals(mime)) {
+              intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*"});
+            }
             try {
-              startActivityForResult(
-                  Intent.createChooser(intent, "انتخاب فایل پشتیبان"), FILE_CHOOSER_REQUEST);
+              startActivityForResult(Intent.createChooser(intent, chooserTitle), FILE_CHOOSER_REQUEST);
             } catch (Exception e) {
               filePathCallback = null;
               return false;

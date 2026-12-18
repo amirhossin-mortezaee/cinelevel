@@ -18,7 +18,7 @@ import { getSeasonsWithEpisodes } from '../lib/db';
 import { faDate, faDigits, faFullDate, faNum } from '../lib/format';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from '../lib/level';
 import { useApp } from '../lib/state';
-import type { SeasonRow } from '../lib/types';
+import type { EpisodeRow, SeasonRow } from '../lib/types';
 import { ConfirmDialog, Cover, Modal, ModalHeader, ProgressBar, Stars, Stepper } from './bits';
 
 function ratingWord(r: number): string {
@@ -31,6 +31,8 @@ function ratingWord(r: number): string {
   return 'شاهکار';
 }
 
+/* ---------------------------- Add season ---------------------------- */
+
 function SeasonPrompt({
   nextNumber,
   onConfirm,
@@ -40,15 +42,19 @@ function SeasonPrompt({
   onConfirm: (episodes: number) => void;
   onClose: () => void;
 }) {
-  const [eps, setEps] = useState(8);
+  const [eps, setEps] = useState(10);
   return (
     <Modal onClose={onClose} className="modal-sm" labelledBy="season-prompt-title">
       <ModalHeader title="افزودن فصل جدید" onClose={onClose} id="season-prompt-title" />
       <div className="prompt-body">
         <p>
-          فصل {faDigits(nextNumber)} با چند قسمت ساخته بشه؟ بعداً می‌تونی قسمت هم بهش اضافه کنی.
+          فصل {faDigits(nextNumber)} با چند قسمت ساخته بشه؟ هر فصل تعداد قسمت خودش رو داره و بعداً هم می‌تونی از «ویرایش فصل»
+          کم یا زیادش کنی.
         </p>
-        <Stepper value={eps} min={1} max={100} onChange={setEps} label="تعداد قسمت‌ها" />
+        <div className="season-edit-row">
+          <span>تعداد قسمت‌ها</span>
+          <Stepper value={eps} min={1} max={100} onChange={setEps} label="تعداد قسمت‌ها" />
+        </div>
       </div>
       <div className="modal-actions">
         <button type="button" className="btn btn-gold" onClick={() => onConfirm(eps)}>
@@ -61,6 +67,99 @@ function SeasonPrompt({
     </Modal>
   );
 }
+
+/* ---------------------------- Edit season ---------------------------- */
+
+function SeasonEditModal({
+  season,
+  eps,
+  onSave,
+  onDelete,
+  onClose,
+}: {
+  season: SeasonRow;
+  eps: EpisodeRow[];
+  onSave: (count: number) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const [count, setCount] = useState(Math.max(1, season.episode_count));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const sorted = [...eps].sort((a, b) => a.number - b.number);
+  const target = Math.max(1, count);
+  const added = Math.max(0, target - season.episode_count);
+  const removed = Math.max(0, season.episode_count - target);
+  const removedWatched = sorted.slice(target).filter((e) => e.watched).length;
+  const lostXp = removedWatched * POINTS_EPISODE;
+  const dirty = target !== season.episode_count;
+
+  return (
+    <Modal onClose={onClose} className="modal-sm" labelledBy="season-edit-title">
+      <ModalHeader title={`ویرایش فصل ${faDigits(season.number)}`} onClose={onClose} id="season-edit-title" />
+      <div className="prompt-body">
+        <p>
+          تعداد قسمت‌های فصل {faDigits(season.number)} رو مشخص کن. قسمت‌های جدید به انتهای فصل اضافه می‌شن و با کم کردن،
+          قسمت‌های آخر حذف می‌شن.
+        </p>
+        <div className="season-edit-row">
+          <span>تعداد قسمت‌ها</span>
+          <Stepper value={count} min={1} max={100} onChange={setCount} label="تعداد قسمت‌های فصل" />
+        </div>
+        {added > 0 && (
+          <p className="season-edit-note add">+ {faDigits(added)} قسمت جدید به انتهای فصل اضافه می‌شه.</p>
+        )}
+        {removed > 0 && removedWatched === 0 && (
+          <p className="season-edit-note remove">
+            {faDigits(removed)} قسمت آخر فصل حذف می‌شه (هیچ‌کدوم دیده‌نشده بودن).
+          </p>
+        )}
+        {removedWatched > 0 && (
+          <p className="season-edit-note warn">
+            {faDigits(removedWatched)} قسمت دیده‌شده از انتهای فصل حذف می‌شه و {faNum(lostXp)} امتیاز ازت کم می‌شه.
+          </p>
+        )}
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn btn-gold" onClick={() => onSave(target)} disabled={!dirty}>
+          ذخیرهٔ تغییرات
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          انصراف
+        </button>
+      </div>
+
+      <div className="season-danger">
+        {!confirmDelete ? (
+          <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => setConfirmDelete(true)}>
+            <Trash2 size={14} /> حذف کل فصل
+          </button>
+        ) : (
+          <div className="season-delete-box">
+            <p>
+              فصل {faDigits(season.number)} با {faDigits(season.episode_count)} قسمت
+              {season.watched_count > 0 ? ` (شامل ${faDigits(season.watched_count)} قسمت دیده‌شده)` : ''} برای همیشه حذف بشه؟
+            </p>
+            {season.watched_count > 0 && (
+              <p className="season-edit-note warn">
+                با حذف این فصل، {faNum(season.watched_count * POINTS_EPISODE)} امتیاز قسمت‌های دیده‌شده هم کم می‌شه.
+              </p>
+            )}
+            <div className="season-delete-actions">
+              <button type="button" className="btn btn-danger btn-sm" onClick={onDelete}>
+                بله، حذف کن
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(false)}>
+                انصراف
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------------------------- Add episode ---------------------------- */
 
 function EpisodePrompt({
   season,
@@ -108,18 +207,21 @@ function EpisodePrompt({
   );
 }
 
+/* ------------------------------- Detail ------------------------------- */
+
 export default function Detail() {
-  const { snapshot, detailId, closeTitle, openEdit, actions } = useApp();
+  const { snapshot, detailId, closeTitle, openEdit, actions, toast } = useApp();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [seasonPrompt, setSeasonPrompt] = useState(false);
   const [episodePrompt, setEpisodePrompt] = useState<SeasonRow | null>(null);
+  const [seasonEditId, setSeasonEditId] = useState<number | null>(null);
 
   const title = detailId != null ? snapshot.titles.find((t) => t.id === detailId) : undefined;
 
   if (!title) {
     return (
       <div className="page">
-        <button type="button" className="btn btn-ghost btn-sm back-btn" onClick={closeTitle}>
+        <button type="button" className="back-link" onClick={closeTitle}>
           <ArrowRight size={16} /> بازگشت به کتابخانه
         </button>
         <div className="card muted-card">این عنوان پیدا نشد یا حذف شده.</div>
@@ -132,30 +234,40 @@ export default function Detail() {
   const rewatchCount = snapshot.logs.filter((l) => l.title_id === title.id && l.kind === 'rewatch').length;
   const progress = isSeries ? (title.episode_count ? title.watched_episodes / title.episode_count : 0) : title.watched ? 1 : 0;
   const nextSeasonNumber = seasons.length ? Math.max(...seasons.map((s) => s.number)) + 1 : 1;
+  const editSeason = seasonEditId != null ? (seasons.find((s) => s.id === seasonEditId) ?? null) : null;
+  const editEpisodes = editSeason ? episodes.filter((e) => e.season_id === editSeason.id) : [];
 
   return (
     <div className="page detail-page">
-      <button type="button" className="btn btn-ghost btn-sm back-btn" onClick={closeTitle}>
-        <ArrowRight size={16} /> بازگشت
+      <button type="button" className="back-link" onClick={closeTitle}>
+        <ArrowRight size={16} /> بازگشت به کتابخانه
       </button>
 
-      <section className="detail-banner card">
-        <Cover name={title.name} color={title.color} type={title.type} className="detail-cover" />
-        <div className="detail-banner-info">
+      <section className="detail-hero">
+        <Cover
+          name={title.name}
+          color={title.color}
+          type={title.type}
+          poster={title.poster}
+          className="detail-poster"
+          eager
+        />
+        <div className="detail-hero-info">
           <div className="detail-chips">
-            <span className="chip chip-dark">
+            <span className="chip chip-ink">
               {title.type === 'movie' ? <Clapperboard size={13} /> : <Tv size={13} />} {TYPE_LABEL[title.type]}
             </span>
-            <span className="chip chip-dark">{title.genre}</span>
-            {title.year ? <span className="chip chip-dark">{faDigits(title.year)}</span> : null}
-            <span className={`chip status-chip status-${title.status}`}>{STATUS_LABEL[title.status]}</span>
+            <span className="chip">{title.genre}</span>
+            {title.year ? <span className="chip">{faDigits(title.year)}</span> : null}
+            <span className={`status-chip status-${title.status}`}>{STATUS_LABEL[title.status]}</span>
           </div>
           <h1 className="detail-name">{title.name}</h1>
           {isSeries && (
-            <div className="detail-progress-line">
-              <ProgressBar value={progress} tone={title.status === 'completed' ? 'teal' : 'gold'} />
+            <div className="detail-progress">
+              <ProgressBar value={progress} tone={title.status === 'completed' ? 'teal' : 'red'} />
               <span>
-                {faDigits(title.watched_episodes)} از {faDigits(title.episode_count)} قسمت ({faDigits(Math.round(progress * 100))}٪)
+                {faDigits(title.watched_episodes)} از {faDigits(title.episode_count)} قسمت دیده شده (
+                {faDigits(Math.round(progress * 100))}٪)
               </span>
             </div>
           )}
@@ -168,13 +280,13 @@ export default function Detail() {
             <section className="card watch-card">
               {title.watched ? (
                 <>
-                  <div className="watch-state done">
+                  <div className="watch-state">
                     <span className="watch-state-icon">
                       <CircleCheck size={24} />
                     </span>
                     <div>
                       <strong>دیدیش! 🎉</strong>
-                      <span>
+                      <span className="watch-state-sub">
                         ثبت‌شده در {faFullDate(title.watched_at)}
                         {rewatchCount > 0 ? ` • ${faDigits(rewatchCount)} بار تماشای مجدد` : ''}
                       </span>
@@ -182,7 +294,7 @@ export default function Detail() {
                   </div>
                   <div className="watch-actions">
                     <button type="button" className="btn btn-gold" onClick={() => actions.rewatch(title.id)}>
-                      <RotateCcw size={16} /> تماشای مجدد <span className="btn-points">+{faNum(POINTS_REWATCH)}</span>
+                      <RotateCcw size={16} /> تماشای مجدد <span className="btn-plus">+{faNum(POINTS_REWATCH)}</span>
                     </button>
                     <button type="button" className="btn btn-ghost" onClick={() => actions.setMovieWatched(title.id, false)}>
                       لغو تماشا
@@ -191,17 +303,21 @@ export default function Detail() {
                 </>
               ) : (
                 <>
-                  <div className="watch-state todo">
-                    <span className="watch-state-icon">
+                  <div className="watch-state">
+                    <span className="watch-state-icon todo">
                       <Play size={22} />
                     </span>
                     <div>
                       <strong>هنوز ندیدیش</strong>
-                      <span>وقتی دیدی، اینجا ثبتش کن تا امتیاز بگیری.</span>
+                      <span className="watch-state-sub">وقتی دیدی، اینجا ثبتش کن تا امتیاز بگیری.</span>
                     </div>
                   </div>
-                  <button type="button" className="btn btn-gold btn-lg btn-block" onClick={() => actions.setMovieWatched(title.id, true)}>
-                    <Check size={19} /> دیدم! <span className="btn-points">+{faNum(POINTS_MOVIE)} امتیاز</span>
+                  <button
+                    type="button"
+                    className="btn btn-red btn-lg btn-block"
+                    onClick={() => actions.setMovieWatched(title.id, true)}
+                  >
+                    <Check size={19} /> دیدم! <span className="btn-plus">+{faNum(POINTS_MOVIE)} امتیاز</span>
                   </button>
                 </>
               )}
@@ -209,60 +325,93 @@ export default function Detail() {
           ) : (
             <>
               <div className="seasons-head">
-                <h2>فصل‌ها و قسمت‌ها</h2>
+                <div>
+                  <span className="eyebrow">قسمت‌ها</span>
+                  <h2>فصل‌ها و قسمت‌ها</h2>
+                </div>
                 <span className="seasons-count">
                   {faDigits(seasons.length)} فصل • {faDigits(title.episode_count)} قسمت
                 </span>
               </div>
+
               {seasons.map((season) => {
                 const eps = episodes.filter((e) => e.season_id === season.id);
                 const allWatched = season.episode_count > 0 && season.watched_count >= season.episode_count;
                 const remaining = Math.max(0, season.episode_count - season.watched_count);
-                const nextNumber = eps.length ? Math.max(...eps.map((e) => e.number)) + 1 : 1;
                 return (
-                  <section key={season.id} className="season-block card">
+                  <section key={season.id} className={`season-card card ${allWatched ? 'is-done' : ''}`}>
                     <div className="season-head">
-                      <div className="season-title">
-                        <span className="season-num">فصل {faDigits(season.number)}</span>
-                        <span className="season-count">
+                      <div className="season-title-wrap">
+                        <h3 className="season-title">فصل {faDigits(season.number)}</h3>
+                        <span className="season-meta">
                           {faDigits(season.watched_count)} از {faDigits(season.episode_count)} قسمت
                         </span>
                       </div>
                       <div className="season-actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setSeasonEditId(season.id)}
+                          aria-label={`ویرایش فصل ${faDigits(season.number)}`}
+                        >
+                          <Pencil size={13} /> ویرایش فصل
+                        </button>
                         {season.episode_count > 0 &&
                           (allWatched ? (
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.setSeasonWatched(season.id, false)}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => actions.setSeasonWatched(season.id, false)}
+                            >
                               لغو همه
                             </button>
                           ) : (
-                            <button type="button" className="btn btn-soft btn-sm" onClick={() => actions.setSeasonWatched(season.id, true)}>
+                            <button
+                              type="button"
+                              className="btn btn-soft btn-sm"
+                              onClick={() => actions.setSeasonWatched(season.id, true)}
+                            >
                               <Check size={15} /> دیدم همه{' '}
-                              <span className="btn-points">+{faNum(remaining * POINTS_EPISODE)}</span>
+                              <span className="btn-plus">+{faNum(remaining * POINTS_EPISODE)}</span>
                             </button>
                           ))}
                       </div>
                     </div>
-                    <div className="ep-list">
-                      {eps.map((ep) => (
-                        <button
-                          key={ep.id}
-                          type="button"
-                          className={`ep-row ${ep.watched ? 'watched' : ''}`}
-                          aria-pressed={!!ep.watched}
-                          onClick={() => actions.toggleEpisode(ep.id, !ep.watched)}
-                        >
-                          <span className="ep-check">{ep.watched ? <Check size={15} /> : null}</span>
-                          <span className="ep-info">
-                            <span className="ep-title">
-                              قسمت {faDigits(ep.number)}
-                              {ep.name ? <em> — {ep.name}</em> : null}
+                    <ProgressBar
+                      value={season.episode_count ? season.watched_count / season.episode_count : 0}
+                      tone={allWatched ? 'teal' : 'red'}
+                    />
+
+                    {eps.length === 0 ? (
+                      <p className="season-empty">این فصل هنوز قسمتی نداره — از «ویرایش فصل» تعداد قسمت‌ها رو مشخص کن.</p>
+                    ) : (
+                      <div className="ep-grid">
+                        {eps.map((ep) => (
+                          <button
+                            key={ep.id}
+                            type="button"
+                            className={`ep-chip ${ep.watched ? 'watched' : ''}`}
+                            aria-pressed={!!ep.watched}
+                            title={ep.watched_at ? `دیده‌شده در ${faFullDate(ep.watched_at)}` : `علامت زدن قسمت ${faDigits(ep.number)}`}
+                            onClick={() => actions.toggleEpisode(ep.id, !ep.watched)}
+                          >
+                            <span className="ep-box">{ep.watched ? <Check size={14} strokeWidth={3} /> : null}</span>
+                            <span className="ep-text">
+                              <span className="ep-num">قسمت {faDigits(ep.number)}</span>
+                              {ep.name ? <span className="ep-name">{ep.name}</span> : null}
                             </span>
-                            {ep.watched && ep.watched_at ? <span className="ep-date">{faDate(ep.watched_at)}</span> : null}
-                          </span>
-                          <span className="ep-points">{ep.watched ? 'دیده‌شد' : `+${faNum(POINTS_EPISODE)}`}</span>
-                        </button>
-                      ))}
-                    </div>
+                            <span className="ep-xp">
+                              {ep.watched
+                                ? ep.watched_at
+                                  ? faDate(ep.watched_at)
+                                  : 'دیده‌شد'
+                                : `+${faNum(POINTS_EPISODE)}`}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="season-foot">
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEpisodePrompt(season)}>
                         <Plus size={15} /> افزودن قسمت
@@ -271,8 +420,9 @@ export default function Detail() {
                   </section>
                 );
               })}
-              <button type="button" className="btn btn-soft btn-block add-season-btn" onClick={() => setSeasonPrompt(true)}>
-                <Plus size={17} /> افزودن فصل جدید
+
+              <button type="button" className="add-season" onClick={() => setSeasonPrompt(true)}>
+                <Plus size={19} /> افزودن فصل جدید
               </button>
             </>
           )}
@@ -283,15 +433,17 @@ export default function Detail() {
             <h3 className="side-title">
               <Star size={17} /> امتیاز تو
             </h3>
-            <Stars value={title.rating} onChange={(v) => actions.rate(title.id, v)} size={23} />
-            <div className="rating-text">
+            <Stars value={title.rating} onChange={(v) => actions.rate(title.id, v)} size={22} />
+            <div className="rating-read">
               {title.rating > 0 ? (
                 <>
-                  <strong>{faDigits(title.rating)}</strong> از ۱۰
-                  <span className="rating-word">{ratingWord(title.rating)}</span>
+                  <strong>{faDigits(title.rating)}</strong>
+                  <span>
+                    از ۱۰ • {ratingWord(title.rating)}
+                  </span>
                 </>
               ) : (
-                'هنوز امتیازی ندادی — روی ستاره‌ها بزن'
+                <span className="rating-empty">هنوز امتیازی ندادی — روی ستاره‌ها بزن</span>
               )}
             </div>
           </section>
@@ -334,10 +486,10 @@ export default function Detail() {
             </dl>
             <div className="side-actions">
               <button type="button" className="btn btn-soft btn-sm" onClick={() => openEdit(title.id)}>
-                <Pencil size={15} /> ویرایش
+                <Pencil size={14} /> ویرایش اطلاعات
               </button>
               <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={15} /> حذف
+                <Trash2 size={14} /> حذف
               </button>
             </div>
           </section>
@@ -367,9 +519,10 @@ export default function Detail() {
         <SeasonPrompt
           nextNumber={nextSeasonNumber}
           onClose={() => setSeasonPrompt(false)}
-          onConfirm={(eps) => {
+          onConfirm={async (eps) => {
             setSeasonPrompt(false);
-            actions.addSeason(title.id, eps);
+            await actions.addSeason(title.id, eps);
+            toast(`فصل ${faDigits(nextSeasonNumber)} با ${faDigits(eps)} قسمت اضافه شد`, 'success');
           }}
         />
       )}
@@ -383,10 +536,42 @@ export default function Detail() {
               : 1
           }
           onClose={() => setEpisodePrompt(null)}
-          onConfirm={(name) => {
+          onConfirm={async (name) => {
             const seasonId = episodePrompt.id;
             setEpisodePrompt(null);
-            actions.addEpisode(seasonId, title.id, name);
+            await actions.addEpisode(seasonId, title.id, name);
+            toast('قسمت جدید اضافه شد', 'success');
+          }}
+        />
+      )}
+
+      {editSeason && (
+        <SeasonEditModal
+          season={editSeason}
+          eps={editEpisodes}
+          onClose={() => setSeasonEditId(null)}
+          onSave={async (count) => {
+            const s = editSeason;
+            setSeasonEditId(null);
+            const removedWatched = await actions.setSeasonEpisodes(s.id, count);
+            toast(
+              removedWatched > 0
+                ? `فصل ${faDigits(s.number)} حالا ${faDigits(count)} قسمت داره (${faNum(removedWatched * POINTS_EPISODE)} امتیاز کم شد)`
+                : `فصل ${faDigits(s.number)} حالا ${faDigits(count)} قسمت داره`,
+              removedWatched > 0 ? 'warn' : 'success',
+            );
+          }}
+          onDelete={async () => {
+            const s = editSeason;
+            setSeasonEditId(null);
+            const lostXp = s.watched_count * POINTS_EPISODE;
+            await actions.deleteSeason(s.id);
+            toast(
+              lostXp > 0
+                ? `فصل ${faDigits(s.number)} حذف شد (${faNum(lostXp)} امتیاز کم شد)`
+                : `فصل ${faDigits(s.number)} حذف شد`,
+              lostXp > 0 ? 'warn' : 'info',
+            );
           }}
         />
       )}

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
-import { STATUS_LABEL, TYPE_LABEL } from '../lib/constants';
+import { STATUS_LABEL } from '../lib/constants';
 import { faDigits, faNum } from '../lib/format';
 import { useApp } from '../lib/state';
 import type { Title, TitleStatus } from '../lib/types';
-import { Cover, EmptyState, ProgressBar, RatingBadge } from './bits';
+import { Cover, EmptyState, ProgressBar } from './bits';
 
 type Filter = 'all' | 'movie' | 'series' | 'watching' | 'completed' | 'planned';
 type Sort = 'newest' | 'rating' | 'name' | 'progress';
@@ -71,28 +71,31 @@ export default function Library() {
   }, [snapshot.titles, query, filter, sort]);
 
   const hasAny = snapshot.titles.length > 0;
+  const moviesCount = snapshot.titles.filter((t) => t.type === 'movie').length;
+  const seriesCount = snapshot.titles.filter((t) => t.type === 'series').length;
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
+          <span className="eyebrow">قفسهٔ شخصی</span>
           <h1>کتابخانه</h1>
           <p className="page-sub">
             {hasAny
-              ? `${faNum(snapshot.titles.length)} عنوان ثبت شده • ${faNum(snapshot.titles.filter((t) => t.type === 'movie').length)} فیلم و ${faNum(snapshot.titles.filter((t) => t.type === 'series').length)} سریال`
+              ? `${faNum(snapshot.titles.length)} عنوان • ${faNum(moviesCount)} فیلم و ${faNum(seriesCount)} سریال`
               : 'فیلم‌ها و سریال‌هایت را اینجا جمع کن'}
           </p>
         </div>
-        <button type="button" className="btn btn-gold add-desktop" onClick={openAdd}>
+        <button type="button" className="btn btn-ink add-desktop" onClick={openAdd}>
           <Plus size={18} /> افزودن فیلم / سریال
         </button>
       </div>
 
       {!hasAny ? (
         <EmptyState
-          icon={<span style={{ fontSize: 44 }}>🎬</span>}
+          icon={<span style={{ fontSize: 38 }}>🎬</span>}
           title="کتابخانه‌ات خالیه"
-          text="اولین فیلم یا سریال رو اضافه کن تا ثبت تماشا و امتیاز گرفتن شروع بشه."
+          text="اولین فیلم یا سریال رو اضافه کن؛ می‌تونی عکس پوسترش رو هم بذاری و قسمت‌های هر فصل رو جدا مشخص کنی."
         >
           <button type="button" className="btn btn-gold btn-lg" onClick={openAdd}>
             <Plus size={18} /> افزودن به کتابخانه
@@ -100,14 +103,14 @@ export default function Library() {
         </EmptyState>
       ) : (
         <>
-          <div className="library-toolbar card">
+          <div className="lib-toolbar">
             <div className="search-box">
               <Search size={17} className="search-icon" />
               <input
                 className="search-input"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="جست‌وجوی اسم، ژانر یا سال..."
+                placeholder="جست‌وجوی اسم، ژانر یا سال…"
                 aria-label="جست‌وجو در کتابخانه"
               />
               {query && (
@@ -148,7 +151,7 @@ export default function Library() {
           </div>
 
           {filtered.length === 0 ? (
-            <EmptyState icon={<Search size={34} />} title="چیزی پیدا نشد" text="فیلتر یا عبارت جست‌وجو را عوض کن.">
+            <EmptyState icon={<Search size={32} />} title="چیزی پیدا نشد" text="فیلتر یا عبارت جست‌وجو را عوض کن.">
               <button
                 type="button"
                 className="btn btn-soft"
@@ -161,11 +164,11 @@ export default function Library() {
               </button>
             </EmptyState>
           ) : (
-            <div className="cards-grid">
+            <div className="poster-grid">
               {filtered.map((t) => (
                 <article
                   key={t.id}
-                  className="title-card card"
+                  className="poster-card"
                   role="button"
                   tabIndex={0}
                   onClick={() => openTitle(t.id)}
@@ -176,34 +179,33 @@ export default function Library() {
                     }
                   }}
                 >
-                  <div className="title-cover-wrap">
-                    <Cover name={t.name} color={t.color} type={t.type} className="title-cover" />
-                    <span className="badge-type">{TYPE_LABEL[t.type]}</span>
-                    <RatingBadge rating={t.rating} />
+                  <div className="poster-frame">
+                    <Cover name={t.name} color={t.color} type={t.type} poster={t.poster} className="poster-img" />
+                    <span className="poster-type">{t.type === 'movie' ? 'فیلم' : 'سریال'}</span>
+                    {t.rating > 0 && (
+                      <span className="poster-rating" title={`امتیاز ${faDigits(t.rating)} از ۱۰`}>
+                        <Star size={12} fill="currentColor" strokeWidth={0} /> {faDigits(t.rating)}
+                      </span>
+                    )}
                   </div>
-                  <div className="title-body">
-                    <h3 className="title-name" title={t.name}>
+                  <div className="poster-body">
+                    <h3 className="poster-name" title={t.name}>
                       {t.name}
                     </h3>
-                    <div className="title-meta">
+                    <div className="poster-meta">
                       {t.genre}
                       {t.year ? ` • ${faDigits(t.year)}` : ''}
                     </div>
                     {t.type === 'series' && (
-                      <div className="title-progress">
+                      <div className="poster-progress">
                         <ProgressBar value={progressOf(t)} tone={t.status === 'completed' ? 'teal' : 'gold'} />
                         <span>
                           {faDigits(t.watched_episodes)} از {faDigits(t.episode_count)} قسمت
                         </span>
                       </div>
                     )}
-                    <div className="title-foot">
+                    <div className="poster-foot">
                       <span className={`status-chip status-${t.status}`}>{STATUS_LABEL[t.status]}</span>
-                      {t.rating > 0 && (
-                        <span className="title-rating">
-                          <Star size={13} fill="currentColor" strokeWidth={0} /> {faDigits(t.rating)}/۱۰
-                        </span>
-                      )}
                     </div>
                   </div>
                 </article>

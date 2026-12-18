@@ -2,6 +2,7 @@ import initSqlJs from 'sql.js';
 import type { Database, SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { idbLoad, idbSave } from './idb';
+import { makeDemoPoster } from './demoPosters';
 import { dayKey } from './format';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from './level';
 import type { EpisodeRow, LogRow, SeasonRow, Snapshot, Title, TitleRow, TitleStatus, TitleType } from './types';
@@ -29,6 +30,7 @@ CREATE TABLE IF NOT EXISTS titles (
   genre TEXT NOT NULL DEFAULT 'سایر',
   year INTEGER,
   color INTEGER NOT NULL DEFAULT 0,
+  poster TEXT,
   rating INTEGER NOT NULL DEFAULT 0,
   watched INTEGER NOT NULL DEFAULT 0,
   watched_at TEXT,
@@ -66,9 +68,19 @@ CREATE INDEX IF NOT EXISTS idx_episodes_season ON episodes(season_id);
 CREATE INDEX IF NOT EXISTS idx_seasons_title ON seasons(title_id);
 `;
 
-function migrate() {
-  d().run(SCHEMA);
-  d().run('PRAGMA user_version = 1');
+function tableColumns(database: Database, table: string): string[] {
+  const res = database.exec(`PRAGMA table_info(${table})`);
+  if (res.length === 0) return [];
+  return res[0].values.map((row) => String(row[1]));
+}
+
+/** Creates missing tables/columns without touching existing rows (v1 backups keep working). */
+function migrateDatabase(database: Database): void {
+  database.run(SCHEMA);
+  if (!tableColumns(database, 'titles').includes('poster')) {
+    database.run('ALTER TABLE titles ADD COLUMN poster TEXT');
+  }
+  database.run('PRAGMA user_version = 2');
 }
 
 export async function initDb(): Promise<void> {
@@ -93,7 +105,7 @@ export async function initDb(): Promise<void> {
     db = new SQL.Database();
     db.run('PRAGMA foreign_keys = ON');
   }
-  migrate();
+  migrateDatabase(db);
   await persist();
 }
 
@@ -215,14 +227,16 @@ export interface NewTitleInput {
   genre: string;
   year: number | null;
   color: number;
-  seasons: number;
-  episodesPerSeason: number;
+  poster: string | null;
+  /** One episode count per season, e.g. [10, 9, 10, 8]. */
+  seasonEpisodes: number[];
   watchedNow: boolean;
 }
 
 export interface MutationResult {
   xp?: number;
   id?: number;
+  removedWatched?: number;
 }
 
 export function addTitle(input: NewTitleInput): MutationResult {
@@ -230,16 +244,17 @@ export function addTitle(input: NewTitleInput): MutationResult {
   let xp = 0;
   tx(() => {
     const now = nowIso();
+    const poster = input.poster && input.poster.trim() ? input.poster : null;
     d().run(
-      'INSERT INTO titles (name, type, genre, year, color, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, 0, 0, NULL, ?)',
-      [input.name.trim(), input.type, input.genre, input.year, input.color, now],
+      'INSERT INTO titles (name, type, genre, year, color, poster, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 0, NULL, ?)',
+      [input.name.trim(), input.type, input.genre, input.year, input.color, poster, now],
     );
     newId = lastId();
     if (input.type === 'series') {
-      const seasons = Math.max(1, Math.min(50, Math.round(input.seasons) || 1));
-      const eps = Math.max(1, Math.min(300, Math.round(input.episodesPerSeason) || 1));
-      for (let s = 1; s <= seasons; s++) {
-        d().run('INSERT INTO seasons (title_id, number) VALUES (?, ?)', [newId, s]);
+      const counts = (input.seasonEpisodes.length > 0 ? input.seasonEpisodes : [8]).slice(0, 50);
+      for (let s = 0; s < counts.length; s++) {
+        const eps = Math.max(1, Math.min(300, Math.round(counts[s]) || 1));
+        d().run('INSERT INTO seasons (title_id, number) VALUES (?, ?)', [newId, s + 1]);
         const seasonId = lastId();
         for (let e = 1; e <= eps; e++) {
           d().run('INSERT INTO episodes (season_id, title_id, number, name, watched) VALUES (?, ?, ?, NULL, 0)', [
@@ -258,12 +273,16 @@ export function addTitle(input: NewTitleInput): MutationResult {
   return { id: newId, xp };
 }
 
-export function updateTitle(id: number, data: { name: string; genre: string; year: number | null; color: number }): MutationResult {
-  d().run('UPDATE titles SET name = ?, genre = ?, year = ?, color = ? WHERE id = ?', [
+export function updateTitle(
+  id: number,
+  data: { name: string; genre: string; year: number | null; color: number; poster: string | null },
+): MutationResult {
+  d().run('UPDATE titles SET name = ?, genre = ?, year = ?, color = ?, poster = ? WHERE id = ?', [
     data.name.trim(),
     data.genre,
     data.year,
     data.color,
+    data.poster && data.poster.trim() ? data.poster : null,
     id,
   ]);
   return {};
@@ -395,6 +414,52 @@ export function addEpisode(seasonId: number, titleId: number, name: string | nul
   return { id: epId };
 }
 
+/** Changes one season's episode count: appends new episodes or removes trailing ones (with their logs). */
+export function setSeasonEpisodeCount(seasonId: number, count: number): MutationResult {
+  let removedWatched = 0;
+  const target = Math.max(1, Math.min(300, Math.round(count) || 1));
+  tx(() => {
+    const season = one<{ id: number; title_id: number }>('SELECT id, title_id FROM seasons WHERE id = ?', [seasonId]);
+    if (!season) return;
+    const eps = all<{ id: number; number: number; watched: number }>(
+      'SELECT id, number, watched FROM episodes WHERE season_id = ? ORDER BY number',
+      [seasonId],
+    );
+    if (eps.length < target) {
+      let nextNumber = eps.length ? Math.max(...eps.map((e) => e.number)) + 1 : 1;
+      for (let i = eps.length; i < target; i++) {
+        d().run('INSERT INTO episodes (season_id, title_id, number, name, watched) VALUES (?, ?, ?, NULL, 0)', [
+          seasonId,
+          season.title_id,
+          nextNumber++,
+        ]);
+      }
+    } else if (eps.length > target) {
+      for (const ep of eps.slice(target)) {
+        if (ep.watched) removedWatched++;
+        d().run("DELETE FROM watch_log WHERE kind = 'episode' AND episode_id = ?", [ep.id]);
+        d().run('DELETE FROM episodes WHERE id = ?', [ep.id]);
+      }
+    }
+  });
+  return { removedWatched };
+}
+
+/** Removes a season, all of its episodes and their watch history/XP. */
+export function deleteSeason(seasonId: number): MutationResult {
+  tx(() => {
+    const season = one<{ title_id: number }>('SELECT title_id FROM seasons WHERE id = ?', [seasonId]);
+    if (!season) return;
+    d().run(
+      "DELETE FROM watch_log WHERE kind = 'episode' AND episode_id IN (SELECT id FROM episodes WHERE season_id = ?)",
+      [seasonId],
+    );
+    d().run('DELETE FROM episodes WHERE season_id = ?', [seasonId]);
+    d().run('DELETE FROM seasons WHERE id = ?', [seasonId]);
+  });
+  return {};
+}
+
 export function getSeasonsWithEpisodes(titleId: number): { seasons: SeasonRow[]; episodes: EpisodeRow[] } {
   const seasons = all<SeasonRow>(
     `SELECT s.id, s.title_id, s.number,
@@ -453,7 +518,7 @@ export async function importDbBytes(bytes: Uint8Array): Promise<void> {
     const names = res.length > 0 ? res[0].values.map((row) => String(row[0])) : [];
     if (names.length < 4) throw new Error('missing tables');
     candidate.run('PRAGMA foreign_keys = ON');
-    candidate.run(SCHEMA);
+    migrateDatabase(candidate);
   } catch {
     try {
       candidate?.close();
@@ -505,8 +570,8 @@ interface DemoSeries {
   year: number;
   color: number;
   rating: number;
-  seasons: number;
-  episodesPerSeason: number;
+  /** Episode count for each season, e.g. [10, 9] — every season can differ. */
+  episodeCounts: number[];
   watchedEpisodes: number;
   /** The most recent watched episode was this many days ago (episodes are one per day going back). */
   lastWatchedDaysAgo: number;
@@ -524,14 +589,16 @@ export function seedDemo(): MutationResult {
       { name: 'لالا لند', genre: 'عاشقانه', year: 2016, color: 8, rating: 0, createdDaysAgo: 3 },
     ];
     for (const m of movies) {
+      const poster = makeDemoPoster({ name: m.name, type: 'movie', genre: m.genre, year: m.year, color: m.color });
       d().run(
-        'INSERT INTO titles (name, type, genre, year, color, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO titles (name, type, genre, year, color, poster, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           m.name,
           'movie',
           m.genre,
           m.year,
           m.color,
+          poster,
           m.rating,
           m.watchedDaysAgo !== undefined ? 1 : 0,
           m.watchedDaysAgo !== undefined ? isoDaysAgo(m.watchedDaysAgo) : null,
@@ -554,8 +621,7 @@ export function seedDemo(): MutationResult {
         year: 2024,
         color: 1,
         rating: 9,
-        seasons: 1,
-        episodesPerSeason: 10,
+        episodeCounts: [10],
         watchedEpisodes: 10,
         lastWatchedDaysAgo: 20,
         createdDaysAgo: 33,
@@ -566,8 +632,8 @@ export function seedDemo(): MutationResult {
         year: 2017,
         color: 4,
         rating: 10,
-        seasons: 3,
-        episodesPerSeason: 8,
+        // Season 1 has 10 episodes, seasons 2 and 3 have 8 each.
+        episodeCounts: [10, 8, 8],
         watchedEpisodes: 20,
         lastWatchedDaysAgo: 0,
         createdDaysAgo: 22,
@@ -578,24 +644,36 @@ export function seedDemo(): MutationResult {
         year: 2016,
         color: 2,
         rating: 0,
-        seasons: 2,
-        episodesPerSeason: 10,
+        episodeCounts: [10, 10],
         watchedEpisodes: 0,
         lastWatchedDaysAgo: 0,
         createdDaysAgo: 2,
       },
+      {
+        name: 'بازی تاج‌وتخت',
+        genre: 'فانتزی',
+        year: 2011,
+        color: 7,
+        rating: 0,
+        // Eight seasons with different lengths: six 10-episode seasons, then 7 and 6.
+        episodeCounts: [10, 10, 10, 10, 10, 10, 7, 6],
+        watchedEpisodes: 0,
+        lastWatchedDaysAgo: 0,
+        createdDaysAgo: 1,
+      },
     ];
     for (const s of series) {
+      const poster = makeDemoPoster({ name: s.name, type: 'series', genre: s.genre, year: s.year, color: s.color });
       d().run(
-        'INSERT INTO titles (name, type, genre, year, color, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?)',
-        [s.name, 'series', s.genre, s.year, s.color, s.rating, isoDaysAgo(s.createdDaysAgo, 18, 0)],
+        'INSERT INTO titles (name, type, genre, year, color, poster, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)',
+        [s.name, 'series', s.genre, s.year, s.color, poster, s.rating, isoDaysAgo(s.createdDaysAgo, 18, 0)],
       );
       const titleId = lastId();
       const episodeIds: number[] = [];
-      for (let sn = 1; sn <= s.seasons; sn++) {
-        d().run('INSERT INTO seasons (title_id, number) VALUES (?, ?)', [titleId, sn]);
+      for (let sn = 0; sn < s.episodeCounts.length; sn++) {
+        d().run('INSERT INTO seasons (title_id, number) VALUES (?, ?)', [titleId, sn + 1]);
         const seasonId = lastId();
-        for (let en = 1; en <= s.episodesPerSeason; en++) {
+        for (let en = 1; en <= s.episodeCounts[sn]; en++) {
           d().run('INSERT INTO episodes (season_id, title_id, number, name, watched) VALUES (?, ?, ?, NULL, 0)', [
             seasonId,
             titleId,

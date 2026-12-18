@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Clapperboard, Tv } from 'lucide-react';
+import { Check, Clapperboard, ImagePlus, ListVideo, Trash2, Tv } from 'lucide-react';
 import { GENRES, PALETTES, paletteFor } from '../lib/constants';
 import { faDigits, faNum, toLatinDigits } from '../lib/format';
+import { fileToPoster } from '../lib/image';
 import { POINTS_MOVIE } from '../lib/level';
 import { useApp } from '../lib/state';
 import type { Title, TitleType } from '../lib/types';
-import { Modal, ModalHeader, Stepper } from './bits';
+import { Cover, Modal, ModalHeader, Stepper } from './bits';
+
+const DEFAULT_EPISODES = 10;
 
 function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () => void }) {
   const { actions, openTitle, setTab, toast } = useApp();
@@ -14,12 +17,15 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
   const [genre, setGenre] = useState(editing?.genre ?? 'درام');
   const [year, setYear] = useState(editing?.year ? String(editing.year) : '');
   const [color, setColor] = useState<number>(() => editing?.color ?? Math.floor(Math.random() * PALETTES.length));
-  const [seasons, setSeasons] = useState(1);
-  const [epsPerSeason, setEpsPerSeason] = useState(8);
+  const [poster, setPoster] = useState<string | null>(editing?.poster ?? null);
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [posterError, setPosterError] = useState('');
+  const [seasonEpisodes, setSeasonEpisodes] = useState<number[]>([DEFAULT_EPISODES]);
   const [watchedNow, setWatchedNow] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => nameRef.current?.focus(), 80);
@@ -31,9 +37,36 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
     if (next === 'movie' && !GENRES.includes(genre)) setGenre('درام');
   };
 
+  const setSeasonCount = (n: number) => {
+    setSeasonEpisodes((prev) => {
+      const next = prev.slice(0, n);
+      while (next.length < n) next.push(DEFAULT_EPISODES);
+      return next;
+    });
+  };
+
+  const setSeasonCountAt = (index: number, value: number) => {
+    setSeasonEpisodes((prev) => prev.map((v, i) => (i === index ? value : v)));
+  };
+
+  const onPickPoster = async (file: File | undefined) => {
+    if (!file) return;
+    setPosterBusy(true);
+    setPosterError('');
+    try {
+      const dataUrl = await fileToPoster(file);
+      setPoster(dataUrl);
+    } catch (e) {
+      setPosterError(e instanceof Error ? e.message : 'عکس انتخاب‌شده قابل استفاده نیست.');
+    } finally {
+      setPosterBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || posterBusy) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('اسم فیلم یا سریال رو بنویس.');
@@ -44,7 +77,7 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
     if (yearLatin) {
       const parsed = parseInt(yearLatin, 10);
       if (!Number.isFinite(parsed) || parsed < 1888 || parsed > 2100) {
-        setError('سال انتشار باید بین ۱۸۸۸ تا 2100 باشه.');
+        setError('سال انتشار باید بین ۱۸۸۸ تا ۲۱۰۰ باشه.');
         return;
       }
       yearNum = parsed;
@@ -52,19 +85,20 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
     setBusy(true);
     try {
       if (editing) {
-        await actions.updateTitle(editing.id, { name: trimmed, genre, year: yearNum, color });
+        await actions.updateTitle(editing.id, { name: trimmed, genre, year: yearNum, color, poster });
         onClose();
         toast('اطلاعات ویرایش شد', 'success');
         return;
       }
+      const counts = type === 'series' ? seasonEpisodes : [];
       const id = await actions.addTitle({
         name: trimmed,
         type,
         genre,
         year: yearNum,
         color,
-        seasons,
-        episodesPerSeason: epsPerSeason,
+        poster,
+        seasonEpisodes: counts,
         watchedNow: type === 'movie' && watchedNow,
       });
       onClose();
@@ -76,15 +110,12 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
     }
   };
 
+  const totalEpisodes = seasonEpisodes.reduce((sum, n) => sum + n, 0);
   const previewColor = paletteFor(color);
 
   return (
     <Modal onClose={onClose} className="modal-form" labelledBy="title-form-heading">
-      <ModalHeader
-        title={editing ? 'ویرایش اطلاعات' : 'افزودن به کتابخانه'}
-        onClose={onClose}
-        id="title-form-heading"
-      />
+      <ModalHeader title={editing ? 'ویرایش اطلاعات' : 'افزودن به کتابخانه'} onClose={onClose} id="title-form-heading" />
       <form onSubmit={submit} className="form" noValidate>
         {!editing && (
           <div className="segmented" role="tablist" aria-label="نوع عنوان">
@@ -109,97 +140,155 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
           </div>
         )}
 
-        <label className="field">
-          <span>اسم {type === 'series' ? 'سریال' : 'فیلم'}</span>
-          <div className="name-input-row">
-            <span
-              className="name-preview"
-              style={{ background: `linear-gradient(135deg, ${previewColor[0]}, ${previewColor[1]})` }}
-              aria-hidden="true"
-            >
-              {(name.trim()[0] || '؟').toUpperCase()}
-            </span>
+        <div className="form-top">
+          <div className="poster-field">
+            <div className="poster-pick">
+              <Cover name={name || '؟'} color={color} type={type} poster={poster} eager />
+              {posterBusy && <div className="poster-busy">در حال پردازش…</div>}
+            </div>
             <input
-              ref={nameRef}
-              className="input"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setError('');
-              }}
-              placeholder={type === 'series' ? 'مثلاً: دارک' : 'مثلاً: تلقین'}
-              maxLength={120}
-              autoComplete="off"
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="visually-hidden"
+              onChange={(e) => onPickPoster(e.target.files?.[0])}
+              aria-label="انتخاب عکس پوستر"
             />
-          </div>
-        </label>
-
-        <div className="field-row">
-          <label className="field">
-            <span>ژانر</span>
-            <select className="input select" value={genre} onChange={(e) => setGenre(e.target.value)}>
-              {GENRES.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>
-              سال انتشار <em>(اختیاری)</em>
-            </span>
-            <input
-              className="input"
-              value={year}
-              onChange={(e) => {
-                setYear(e.target.value);
-                setError('');
-              }}
-              inputMode="numeric"
-              placeholder="مثلاً ۲۰۲۴"
-              maxLength={4}
-              autoComplete="off"
-            />
-          </label>
-        </div>
-
-        <div className="field">
-          <span>رنگ کاور</span>
-          <div className="swatches">
-            {PALETTES.map(([c1, c2], i) => (
+            <div className="poster-btns">
               <button
-                key={i}
                 type="button"
-                className={`swatch ${color === i ? 'active' : ''}`}
-                style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}
-                onClick={() => setColor(i)}
-                aria-label={`رنگ ${faDigits(i + 1)}`}
-                aria-pressed={color === i}
+                className="btn btn-ink btn-sm"
+                onClick={() => fileRef.current?.click()}
+                disabled={posterBusy}
               >
-                {color === i && <Check size={16} />}
+                <ImagePlus size={14} /> {poster ? 'تغییر عکس' : 'انتخاب عکس'}
               </button>
-            ))}
+              {poster && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPoster(null)} disabled={posterBusy}>
+                  <Trash2 size={13} /> حذف عکس
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="form-fields">
+            <label className="field">
+              <span>اسم {type === 'series' ? 'سریال' : 'فیلم'}</span>
+              <input
+                ref={nameRef}
+                className="input"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError('');
+                }}
+                placeholder={type === 'series' ? 'مثلاً: بازی تاج‌وتخت' : 'مثلاً: تلقین'}
+                maxLength={120}
+                autoComplete="off"
+              />
+            </label>
+
+            <div className="field-row">
+              <label className="field">
+                <span>ژانر</span>
+                <select className="input select" value={genre} onChange={(e) => setGenre(e.target.value)}>
+                  {GENRES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>
+                  سال انتشار <em>(اختیاری)</em>
+                </span>
+                <input
+                  className="input"
+                  value={year}
+                  onChange={(e) => {
+                    setYear(e.target.value);
+                    setError('');
+                  }}
+                  inputMode="numeric"
+                  placeholder="مثلاً ۲۰۲۴"
+                  maxLength={4}
+                  autoComplete="off"
+                />
+              </label>
+            </div>
+
+            <div className="field">
+              <span>رنگ کاور (وقتی عکس نداری)</span>
+              <div className="swatches">
+                {PALETTES.map(([c1, c2], i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`swatch ${color === i ? 'active' : ''}`}
+                    style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}
+                    onClick={() => setColor(i)}
+                    aria-label={`رنگ ${faDigits(i + 1)}`}
+                    aria-pressed={color === i}
+                  >
+                    {color === i && <Check size={15} strokeWidth={3} />}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
-        {!editing && type === 'series' && (
-          <div className="field-row two">
-            <div className="field">
-              <span>تعداد فصل‌ها</span>
-              <Stepper value={seasons} min={1} max={30} onChange={setSeasons} label="تعداد فصل‌ها" />
-            </div>
-            <div className="field">
-              <span>قسمت در هر فصل</span>
-              <Stepper value={epsPerSeason} min={1} max={100} onChange={setEpsPerSeason} label="قسمت در هر فصل" />
-            </div>
+        {posterError && (
+          <div className="form-error" role="alert">
+            {posterError}
           </div>
         )}
 
         {!editing && type === 'series' && (
+          <div className="season-setup">
+            <div className="season-setup-head">
+              <div>
+                <strong>فصل‌ها و قسمت‌ها</strong>
+                <span>هر فصل تعداد قسمت‌های خودش رو داره؛ مثلاً فصل ۱ ده قسمت و فصل ۲ نه قسمت.</span>
+              </div>
+              <div className="season-count">
+                <span>تعداد فصل‌ها</span>
+                <Stepper
+                  value={seasonEpisodes.length}
+                  min={1}
+                  max={30}
+                  onChange={setSeasonCount}
+                  label="تعداد فصل‌ها"
+                />
+              </div>
+            </div>
+            <div className="season-setup-grid">
+              {seasonEpisodes.map((count, i) => (
+                <div className="season-row" key={i}>
+                  <span className="season-row-label">فصل {faDigits(i + 1)}</span>
+                  <Stepper
+                    size="sm"
+                    value={count}
+                    min={1}
+                    max={100}
+                    onChange={(v) => setSeasonCountAt(i, v)}
+                    label={`تعداد قسمت‌های فصل ${faDigits(i + 1)}`}
+                  />
+                  <span className="season-row-unit">قسمت</span>
+                </div>
+              ))}
+            </div>
+            <p className="season-total">
+              <ListVideo size={15} /> جمع کل: {faDigits(seasonEpisodes.length)} فصل • {faNum(totalEpisodes)} قسمت
+              <span className="season-total-hint">بعداً هم می‌تونی از صفحهٔ سریال، هر فصل رو ویرایش کنی.</span>
+            </p>
+          </div>
+        )}
+
+        {editing && editing.type === 'series' && (
           <p className="form-hint">
-            <Tv size={14} /> با این حساب {faDigits(seasons)} فصل و {faNum(seasons * epsPerSeason)} قسمت ساخته می‌شه؛ بعداً می‌تونی
-            فصل و قسمت اضافه کنی.
+            <Tv size={14} /> برای کم یا زیاد کردن قسمت‌های هر فصل، از دکمهٔ «ویرایش فصل» در صفحهٔ سریال استفاده کن.
           </p>
         )}
 
@@ -207,13 +296,22 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
           <label className="checkbox-row">
             <input type="checkbox" checked={watchedNow} onChange={(e) => setWatchedNow(e.target.checked)} />
             <span className="checkbox-ui">
-              <Check size={14} />
+              <Check size={14} strokeWidth={3} />
             </span>
             <span>
               همین الان دیدمش <b className="gold">+{faNum(POINTS_MOVIE)} امتیاز</b>
             </span>
           </label>
         )}
+
+        <p className="form-hint">
+          <span
+            className="hint-dot"
+            style={{ background: `linear-gradient(135deg, ${previewColor[0]}, ${previewColor[1]})` }}
+            aria-hidden="true"
+          />
+          {poster ? 'عکس انتخاب‌شده روی کارت‌های کتابخانه و صفحهٔ جزئیات نمایش داده می‌شه.' : 'بدون عکس هم کاور رنگی با حرف اول اسم ساخته می‌شه؛ عکس رو می‌تونی بعداً هم اضافه کنی.'}
+        </p>
 
         {error && (
           <div className="form-error" role="alert">
@@ -222,7 +320,7 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
         )}
 
         <div className="modal-actions">
-          <button type="submit" className="btn btn-gold" disabled={!name.trim() || busy}>
+          <button type="submit" className="btn btn-gold" disabled={!name.trim() || busy || posterBusy}>
             {editing ? 'ذخیرهٔ تغییرات' : 'افزودن به کتابخانه'}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
