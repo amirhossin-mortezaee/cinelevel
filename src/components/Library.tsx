@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import { CalendarClock, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { STATUS_LABEL } from '../lib/constants';
 import { faDigits, faNum } from '../lib/format';
+import { isOverdue, planWhenLabel } from '../lib/plan';
 import { useApp } from '../lib/state';
 import type { Title, TitleStatus } from '../lib/types';
 import { Cover, EmptyState, ProgressBar } from './bits';
+import PlanModal from './PlanModal';
 
 type Filter = 'all' | 'movie' | 'series' | 'watching' | 'completed' | 'planned';
 type Sort = 'newest' | 'rating' | 'name' | 'progress';
@@ -41,6 +43,8 @@ export default function Library() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>('newest');
+  const [planId, setPlanId] = useState<number | null>(null);
+  const planning = planId != null ? (snapshot.titles.find((t) => t.id === planId) ?? null) : null;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -204,8 +208,26 @@ export default function Library() {
                         </span>
                       </div>
                     )}
+                    {t.plan_day && (
+                      <span className={`poster-plan ${isOverdue(t.plan_day) ? 'is-overdue' : ''}`}>
+                        <CalendarClock size={12} /> {planWhenLabel(t.plan_day, t.plan_time)}
+                      </span>
+                    )}
                     <div className="poster-foot">
                       <span className={`status-chip status-${t.status}`}>{STATUS_LABEL[t.status]}</span>
+                      <button
+                        type="button"
+                        className={`poster-plan-btn ${t.plan_day ? 'has-plan' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPlanId(t.id);
+                        }}
+                        aria-label={t.plan_day ? `تغییر برنامهٔ ${t.name}` : `برنامه‌ریزی برای ${t.name}`}
+                        title={t.plan_day ? 'تغییر برنامه' : 'برنامه‌ریزی برای تماشا'}
+                      >
+                        <CalendarClock size={14} />
+                        <span>برنامه</span>
+                      </button>
                     </div>
                   </div>
                 </article>
@@ -214,6 +236,8 @@ export default function Library() {
           )}
         </>
       )}
+
+      {planning && <PlanModal key={planning.id} title={planning} onClose={() => setPlanId(null)} />}
     </div>
   );
 }

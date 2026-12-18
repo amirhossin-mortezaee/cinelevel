@@ -5,7 +5,7 @@ import { dayKey, faNum } from './format';
 import { levelInfo, type LevelInfo } from './level';
 import type { Snapshot } from './types';
 
-export type Tab = 'dashboard' | 'library' | 'stats';
+export type Tab = 'dashboard' | 'plan' | 'library' | 'stats';
 
 export interface Toast {
   id: number;
@@ -17,8 +17,18 @@ interface Actions {
   addTitle: (input: NewTitleInput) => Promise<number | undefined>;
   updateTitle: (
     id: number,
-    data: { name: string; genre: string; year: number | null; color: number; poster: string | null },
+    data: {
+      name: string;
+      genre: string;
+      year: number | null;
+      color: number;
+      poster: string | null;
+      planDay: string | null;
+      planTime: string | null;
+    },
   ) => Promise<void>;
+  setPlan: (id: number, day: string | null, time: string | null) => Promise<void>;
+  setPoster: (id: number, poster: string | null) => Promise<void>;
   deleteTitle: (id: number) => Promise<void>;
   rate: (id: number, rating: number) => Promise<void>;
   setMovieWatched: (id: number, watched: boolean) => Promise<void>;
@@ -164,6 +174,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     updateTitle: async (id, data) => {
       await applyMutation(() => db.updateTitle(id, data));
+    },
+    setPlan: async (id, day, time) => {
+      await applyMutation(() => db.setPlan(id, day, time));
+    },
+    setPoster: async (id, poster) => {
+      await applyMutation(() => db.setPoster(id, poster));
     },
     deleteTitle: async (id) => {
       await applyMutation(() => db.deleteTitle(id));

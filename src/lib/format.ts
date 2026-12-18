@@ -79,6 +79,16 @@ export function faDateTime(iso: string | null | undefined): string {
   }
 }
 
+/** ISO string for a local day key at local midnight, ready for Intl formatting. */
+export function dayIso(key: string): string {
+  return parseDayKey(key).toISOString();
+}
+
+/** Persian digits for a "HH:mm" time string. */
+export function faTime(time: string | null | undefined): string {
+  return time ? faDigits(time) : '';
+}
+
 /** Friendly relative day label for a day key: امروز / دیروز / «۲۵ آذر». */
 export function faDayLabel(key: string, todayKey: string = dayKey()): string {
   if (key === todayKey) return 'امروز';

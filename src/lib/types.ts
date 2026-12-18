@@ -9,6 +9,10 @@ export interface TitleRow {
   year: number | null;
   color: number;
   poster: string | null;
+  /** Scheduled watch day as local YYYY-MM-DD, or null when not planned. */
+  plan_day: string | null;
+  /** Optional local HH:mm for the planned day. */
+  plan_time: string | null;
   rating: number;
   watched: number;
   watched_at: string | null;

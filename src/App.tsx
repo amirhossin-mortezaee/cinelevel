@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import {
   BarChart3,
+  CalendarClock,
   Check,
   Clapperboard,
   Info,
@@ -14,6 +15,7 @@ import {
 import Dashboard from './components/Dashboard';
 import Detail from './components/Detail';
 import Library from './components/Library';
+import Plan from './components/Plan';
 import Stats from './components/Stats';
 import TitleFormModal from './components/TitleFormModal';
 import { Modal } from './components/bits';
@@ -23,6 +25,7 @@ import { AppProvider, useApp, type Tab } from './lib/state';
 
 const NAV_ITEMS: { key: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { key: 'dashboard', label: 'داشبورد', icon: LayoutDashboard },
+  { key: 'plan', label: 'برنامه', icon: CalendarClock },
   { key: 'library', label: 'کتابخانه', icon: LibraryIcon },
   { key: 'stats', label: 'آمار', icon: BarChart3 },
 ];
@@ -34,7 +37,7 @@ function Marquee() {
     <div className="marquee-group">
       {Array.from({ length: MARQUEE_PHRASES }, (_, i) => (
         <span key={i}>
-          فیلم ببین <i>★</i> امتیاز بده <i>★</i> لِوِل بگیر <i>★</i> پوستر بذار <i>★</i>
+          فیلم ببین <i>★</i> امتیاز بده <i>★</i> لِوِل بگیر <i>★</i> پوستر بذار <i>★</i> برنامه بریز <i>★</i>
         </span>
       ))}
     </div>
@@ -194,7 +197,17 @@ function Shell() {
       </header>
 
       <main className="content" key={detailId != null ? `detail-${detailId}` : tab}>
-        {detailId != null ? <Detail /> : tab === 'dashboard' ? <Dashboard /> : tab === 'library' ? <Library /> : <Stats />}
+        {detailId != null ? (
+          <Detail />
+        ) : tab === 'dashboard' ? (
+          <Dashboard />
+        ) : tab === 'plan' ? (
+          <Plan />
+        ) : tab === 'library' ? (
+          <Library />
+        ) : (
+          <Stats />
+        )}
       </main>
 
       <nav className="bottom-nav" aria-label="ناوبری موبایل">

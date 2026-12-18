@@ -3695,6 +3695,424 @@ p {
 
 /* ============================== RESPONSIVE =============================== */
 
+/* ============================== WATCH PLAN =============================== */
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.12s var(--ease);
+}
+
+.link-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-card-main {
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.plan-card.is-overdue {
+  border-color: var(--red-2);
+  background: #fff8f3;
+  box-shadow: 3px 3px 0 var(--red-2);
+}
+
+.plan-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.plan-when-overdue {
+  background: var(--red);
+  color: #fff7ea;
+}
+
+.plan-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.plan-actions .btn {
+  white-space: nowrap;
+}
+
+.plan-actions .plan-remove {
+  flex: 0 0 auto;
+}
+
+.plan-count-overdue {
+  color: var(--red-2);
+}
+
+.plan-unscheduled {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-unscheduled-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 5px 4px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.12s var(--ease);
+}
+
+.plan-unscheduled-chip:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.plan-unscheduled-poster {
+  flex: 0 0 auto;
+  width: 22px;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+}
+
+.plan-unscheduled-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Plan + poster fields inside forms and modals */
+
+.input-date {
+  direction: ltr;
+  text-align: start;
+  padding-inline: 10px;
+}
+
+.input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--bg-2);
+}
+
+.plan-preview {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1.5px dashed var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.plan-preview svg {
+  flex: 0 0 auto;
+}
+
+.form-plan-preview {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.plan-clear-inline {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--red-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.plan-hint {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.plan-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+.plan-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.plan-modal-poster {
+  flex: 0 0 auto;
+  width: 46px;
+  aspect-ratio: 2 / 3;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+}
+
+.plan-title-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plan-title-text strong {
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.6;
+}
+
+.plan-title-text span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.plan-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Plan card on the detail page */
+
+.plan-side-when {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.6;
+}
+
+.plan-side-empty {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.plan-side-card .side-actions {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Poster shortcuts */
+
+.poster-foot {
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.poster-plan {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poster-plan svg {
+  flex: 0 0 auto;
+}
+
+.poster-plan.is-overdue {
+  color: var(--red-2);
+}
+
+.poster-plan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.poster-plan-btn.has-plan {
+  background: var(--gold);
+}
+
+.poster-plan-btn:active {
+  transform: translate(1px, 1px);
+}
+
+.detail-poster-wrap {
+  position: relative;
+  flex: 0 0 190px;
+  width: 190px;
+}
+
+.detail-poster-wrap .detail-poster {
+  width: 100%;
+}
+
+.poster-edit-btn {
+  position: absolute;
+  inset-inline: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  white-space: nowrap;
+  transition: transform 0.12s var(--ease);
+}
+
+.poster-edit-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.poster-edit-btn:disabled {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+@media (hover: hover) {
+  .link-btn:hover,
+  .plan-unscheduled-chip:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .poster-plan-btn:hover {
+    background: var(--paper);
+  }
+  .poster-plan-btn.has-plan:hover {
+    background: var(--gold);
+  }
+  .poster-edit-btn:hover {
+    background: #fffdf7;
+  }
+}
+
+@media (max-width: 860px) {
+  .plan-card .plan-actions {
+    flex: 1 1 100%;
+  }
+  .plan-card .plan-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .plan-mini .plan-main-action {
+    flex: 0 0 auto;
+  }
+  .plan-card .continue-poster {
+    width: 54px;
+  }
+  .plan-side-card .side-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .detail-poster-wrap {
+    flex: 0 0 auto;
+    width: 138px;
+  }
+  .detail-poster-wrap .detail-poster {
+    width: 100%;
+    box-shadow: 4px 4px 0 var(--ink);
+  }
+  .poster-edit-btn {
+    inset-inline: 5px;
+    bottom: 5px;
+    padding: 5px 4px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .plan-remove {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-btn,
+  .plan-unscheduled-chip,
+  .poster-plan-btn,
+  .poster-edit-btn {
+    transition: none;
+  }
+}
+
 @media (max-width: 1040px) {
   .detail-grid {
     grid-template-columns: minmax(0, 1fr) 270px;

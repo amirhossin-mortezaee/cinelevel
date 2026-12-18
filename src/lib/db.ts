@@ -3,7 +3,7 @@ import type { Database, SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { idbLoad, idbSave } from './idb';
 import { makeDemoPoster } from './demoPosters';
-import { dayKey } from './format';
+import { addDays, dayKey } from './format';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from './level';
 import type { EpisodeRow, LogRow, SeasonRow, Snapshot, Title, TitleRow, TitleStatus, TitleType } from './types';
 
@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS titles (
   year INTEGER,
   color INTEGER NOT NULL DEFAULT 0,
   poster TEXT,
+  plan_day TEXT,
+  plan_time TEXT,
   rating INTEGER NOT NULL DEFAULT 0,
   watched INTEGER NOT NULL DEFAULT 0,
   watched_at TEXT,
@@ -77,10 +79,17 @@ function tableColumns(database: Database, table: string): string[] {
 /** Creates missing tables/columns without touching existing rows (v1 backups keep working). */
 function migrateDatabase(database: Database): void {
   database.run(SCHEMA);
-  if (!tableColumns(database, 'titles').includes('poster')) {
+  const cols = tableColumns(database, 'titles');
+  if (!cols.includes('poster')) {
     database.run('ALTER TABLE titles ADD COLUMN poster TEXT');
   }
-  database.run('PRAGMA user_version = 2');
+  if (!cols.includes('plan_day')) {
+    database.run('ALTER TABLE titles ADD COLUMN plan_day TEXT');
+  }
+  if (!cols.includes('plan_time')) {
+    database.run('ALTER TABLE titles ADD COLUMN plan_time TEXT');
+  }
+  database.run('PRAGMA user_version = 3');
 }
 
 export async function initDb(): Promise<void> {
@@ -228,9 +237,19 @@ export interface NewTitleInput {
   year: number | null;
   color: number;
   poster: string | null;
+  /** Scheduled watch day (local YYYY-MM-DD) and optional time (HH:mm). */
+  planDay: string | null;
+  planTime: string | null;
   /** One episode count per season, e.g. [10, 9, 10, 8]. */
   seasonEpisodes: number[];
   watchedNow: boolean;
+}
+
+/** Keeps only a real YYYY-MM-DD day and HH:mm time (or null). */
+function cleanPlan(day: string | null | undefined, time: string | null | undefined): { day: string | null; time: string | null } {
+  const d = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+  const t = d && time && /^\d{2}:\d{2}$/.test(time) ? time : null;
+  return { day: d, time: t };
 }
 
 export interface MutationResult {
@@ -245,9 +264,11 @@ export function addTitle(input: NewTitleInput): MutationResult {
   tx(() => {
     const now = nowIso();
     const poster = input.poster && input.poster.trim() ? input.poster : null;
+    const watchedNow = input.type === 'movie' && input.watchedNow;
+    const plan = cleanPlan(watchedNow ? null : input.planDay, watchedNow ? null : input.planTime);
     d().run(
-      'INSERT INTO titles (name, type, genre, year, color, poster, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 0, NULL, ?)',
-      [input.name.trim(), input.type, input.genre, input.year, input.color, poster, now],
+      'INSERT INTO titles (name, type, genre, year, color, poster, plan_day, plan_time, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, ?)',
+      [input.name.trim(), input.type, input.genre, input.year, input.color, poster, plan.day, plan.time, now],
     );
     newId = lastId();
     if (input.type === 'series') {
@@ -275,17 +296,52 @@ export function addTitle(input: NewTitleInput): MutationResult {
 
 export function updateTitle(
   id: number,
-  data: { name: string; genre: string; year: number | null; color: number; poster: string | null },
+  data: {
+    name: string;
+    genre: string;
+    year: number | null;
+    color: number;
+    poster: string | null;
+    planDay: string | null;
+    planTime: string | null;
+  },
 ): MutationResult {
-  d().run('UPDATE titles SET name = ?, genre = ?, year = ?, color = ?, poster = ? WHERE id = ?', [
+  const plan = cleanPlan(data.planDay, data.planTime);
+  d().run('UPDATE titles SET name = ?, genre = ?, year = ?, color = ?, poster = ?, plan_day = ?, plan_time = ? WHERE id = ?', [
     data.name.trim(),
     data.genre,
     data.year,
     data.color,
     data.poster && data.poster.trim() ? data.poster : null,
+    plan.day,
+    plan.time,
     id,
   ]);
   return {};
+}
+
+/** Schedules (or clears) when the user wants to watch a title. */
+export function setPlan(id: number, day: string | null, time: string | null): MutationResult {
+  const plan = cleanPlan(day, time);
+  d().run('UPDATE titles SET plan_day = ?, plan_time = ? WHERE id = ?', [plan.day, plan.time, id]);
+  return {};
+}
+
+/** Replaces only the poster image of a title. */
+export function setPoster(id: number, poster: string | null): MutationResult {
+  d().run('UPDATE titles SET poster = ? WHERE id = ?', [poster && poster.trim() ? poster : null, id]);
+  return {};
+}
+
+/** Clears the plan of a series once every episode has been watched. */
+function clearPlanIfDone(titleId: number): void {
+  const row = one<{ total: number; done: number }>(
+    'SELECT COUNT(*) AS total, COALESCE(SUM(watched), 0) AS done FROM episodes WHERE title_id = ?',
+    [titleId],
+  );
+  if (row && Number(row.total) > 0 && Number(row.done) >= Number(row.total)) {
+    d().run('UPDATE titles SET plan_day = NULL, plan_time = NULL WHERE id = ?', [titleId]);
+  }
 }
 
 export function setRating(id: number, rating: number): MutationResult {
@@ -308,7 +364,10 @@ export function setMovieWatched(titleId: number, watched: boolean): MutationResu
   tx(() => {
     const now = nowIso();
     if (watched) {
-      d().run("UPDATE titles SET watched = 1, watched_at = ? WHERE id = ? AND type = 'movie'", [now, titleId]);
+      d().run(
+        "UPDATE titles SET watched = 1, watched_at = ?, plan_day = NULL, plan_time = NULL WHERE id = ? AND type = 'movie'",
+        [now, titleId],
+      );
       insertLog(titleId, null, 'movie', POINTS_MOVIE, now);
       xp = POINTS_MOVIE;
     } else {
@@ -340,6 +399,7 @@ export function setEpisodeWatched(episodeId: number, watched: boolean): Mutation
       if (!row.watched) {
         d().run('UPDATE episodes SET watched = 1, watched_at = ? WHERE id = ?', [now, episodeId]);
         insertLog(row.title_id, row.id, 'episode', POINTS_EPISODE, now);
+        clearPlanIfDone(row.title_id);
         xp = POINTS_EPISODE;
       }
     } else {
@@ -366,6 +426,7 @@ export function setSeasonWatched(seasonId: number, watched: boolean): MutationRe
           xp += POINTS_EPISODE;
         }
       }
+      if (eps.length > 0) clearPlanIfDone(eps[0].title_id);
     } else {
       for (const ep of eps) {
         if (ep.watched) d().run('UPDATE episodes SET watched = 0, watched_at = NULL WHERE id = ?', [ep.id]);
@@ -562,6 +623,9 @@ interface DemoMovie {
   createdDaysAgo: number;
   watchedDaysAgo?: number;
   rewatchDaysAgo?: number;
+  /** Scheduled for watching this many days from today (optional demo plan). */
+  planInDays?: number;
+  planTime?: string;
 }
 
 interface DemoSeries {
@@ -576,6 +640,8 @@ interface DemoSeries {
   /** The most recent watched episode was this many days ago (episodes are one per day going back). */
   lastWatchedDaysAgo: number;
   createdDaysAgo: number;
+  planInDays?: number;
+  planTime?: string;
 }
 
 export function seedDemo(): MutationResult {
@@ -585,13 +651,14 @@ export function seedDemo(): MutationResult {
       { name: 'تلقین', genre: 'علمی-تخیلی', year: 2010, color: 3, rating: 10, createdDaysAgo: 26, watchedDaysAgo: 2 },
       { name: 'پدرخوانده', genre: 'جنایی', year: 1972, color: 7, rating: 10, createdDaysAgo: 23, watchedDaysAgo: 7 },
       { name: 'جدایی نادر از سیمین', genre: 'درام', year: 2011, color: 5, rating: 9, createdDaysAgo: 21, watchedDaysAgo: 5 },
-      { name: 'هالووین', genre: 'ترسناک', year: 2018, color: 6, rating: 0, createdDaysAgo: 9 },
-      { name: 'لالا لند', genre: 'عاشقانه', year: 2016, color: 8, rating: 0, createdDaysAgo: 3 },
+      { name: 'هالووین', genre: 'ترسناک', year: 2018, color: 6, rating: 0, createdDaysAgo: 9, planInDays: 1, planTime: '21:30' },
+      { name: 'لالا لند', genre: 'عاشقانه', year: 2016, color: 8, rating: 0, createdDaysAgo: 3, planInDays: 4, planTime: '20:00' },
     ];
     for (const m of movies) {
       const poster = makeDemoPoster({ name: m.name, type: 'movie', genre: m.genre, year: m.year, color: m.color });
+      const planDay = m.planInDays !== undefined ? dayKey(addDays(new Date(), m.planInDays)) : null;
       d().run(
-        'INSERT INTO titles (name, type, genre, year, color, poster, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO titles (name, type, genre, year, color, poster, plan_day, plan_time, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           m.name,
           'movie',
@@ -599,6 +666,8 @@ export function seedDemo(): MutationResult {
           m.year,
           m.color,
           poster,
+          planDay,
+          planDay ? (m.planTime ?? null) : null,
           m.rating,
           m.watchedDaysAgo !== undefined ? 1 : 0,
           m.watchedDaysAgo !== undefined ? isoDaysAgo(m.watchedDaysAgo) : null,
@@ -648,6 +717,8 @@ export function seedDemo(): MutationResult {
         watchedEpisodes: 0,
         lastWatchedDaysAgo: 0,
         createdDaysAgo: 2,
+        planInDays: 2,
+        planTime: '22:00',
       },
       {
         name: 'بازی تاج‌وتخت',
@@ -660,13 +731,27 @@ export function seedDemo(): MutationResult {
         watchedEpisodes: 0,
         lastWatchedDaysAgo: 0,
         createdDaysAgo: 1,
+        planInDays: 6,
+        planTime: '21:00',
       },
     ];
     for (const s of series) {
       const poster = makeDemoPoster({ name: s.name, type: 'series', genre: s.genre, year: s.year, color: s.color });
+      const planDay = s.planInDays !== undefined ? dayKey(addDays(new Date(), s.planInDays)) : null;
       d().run(
-        'INSERT INTO titles (name, type, genre, year, color, poster, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)',
-        [s.name, 'series', s.genre, s.year, s.color, poster, s.rating, isoDaysAgo(s.createdDaysAgo, 18, 0)],
+        'INSERT INTO titles (name, type, genre, year, color, poster, plan_day, plan_time, rating, watched, watched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)',
+        [
+          s.name,
+          'series',
+          s.genre,
+          s.year,
+          s.color,
+          poster,
+          planDay,
+          planDay ? (s.planTime ?? null) : null,
+          s.rating,
+          isoDaysAgo(s.createdDaysAgo, 18, 0),
+        ],
       );
       const titleId = lastId();
       const episodeIds: number[] = [];

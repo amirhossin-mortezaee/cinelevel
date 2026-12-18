@@ -1,7 +1,7 @@
 {
   "name": "cinelevel",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "سینما لِوِل — دفترچهٔ تماشای فیلم و سریال با امتیازدهی، گیمیفیکیشن و دیتابیس SQLite لوکال",
   "type": "module",
   "scripts": {

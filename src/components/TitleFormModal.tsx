@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Clapperboard, ImagePlus, ListVideo, Trash2, Tv } from 'lucide-react';
+import { CalendarClock, Check, Clapperboard, ImagePlus, ListVideo, Trash2, Tv, X } from 'lucide-react';
 import { GENRES, PALETTES, paletteFor } from '../lib/constants';
 import { faDigits, faNum, toLatinDigits } from '../lib/format';
 import { fileToPoster } from '../lib/image';
 import { POINTS_MOVIE } from '../lib/level';
+import { planWhenLabel } from '../lib/plan';
 import { useApp } from '../lib/state';
 import type { Title, TitleType } from '../lib/types';
 import { Cover, Modal, ModalHeader, Stepper } from './bits';
@@ -20,6 +21,8 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
   const [poster, setPoster] = useState<string | null>(editing?.poster ?? null);
   const [posterBusy, setPosterBusy] = useState(false);
   const [posterError, setPosterError] = useState('');
+  const [planDay, setPlanDay] = useState(editing?.plan_day ?? '');
+  const [planTime, setPlanTime] = useState(editing?.plan_time ?? '');
   const [seasonEpisodes, setSeasonEpisodes] = useState<number[]>([DEFAULT_EPISODES]);
   const [watchedNow, setWatchedNow] = useState(false);
   const [error, setError] = useState('');
@@ -84,8 +87,18 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
     }
     setBusy(true);
     try {
+      const nextPlanDay = planDay || null;
+      const nextPlanTime = planDay && planTime ? planTime : null;
       if (editing) {
-        await actions.updateTitle(editing.id, { name: trimmed, genre, year: yearNum, color, poster });
+        await actions.updateTitle(editing.id, {
+          name: trimmed,
+          genre,
+          year: yearNum,
+          color,
+          poster,
+          planDay: nextPlanDay,
+          planTime: nextPlanTime,
+        });
         onClose();
         toast('اطلاعات ویرایش شد', 'success');
         return;
@@ -98,6 +111,8 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
         year: yearNum,
         color,
         poster,
+        planDay: nextPlanDay,
+        planTime: nextPlanTime,
         seasonEpisodes: counts,
         watchedNow: type === 'movie' && watchedNow,
       });
@@ -217,6 +232,54 @@ function TitleForm({ editing, onClose }: { editing: Title | null; onClose: () =>
                 />
               </label>
             </div>
+
+            <div className="field-row">
+              <label className="field">
+                <span>
+                  برنامه برای تماشا <em>(اختیاری)</em>
+                </span>
+                <input
+                  type="date"
+                  className="input input-date"
+                  value={planDay}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setPlanDay(v);
+                    if (!v) setPlanTime('');
+                  }}
+                />
+              </label>
+              <label className="field">
+                <span>
+                  ساعت <em>(اختیاری)</em>
+                </span>
+                <input
+                  type="time"
+                  className="input input-date"
+                  value={planTime}
+                  disabled={!planDay}
+                  onChange={(e) => setPlanTime(e.target.value)}
+                />
+              </label>
+            </div>
+
+            {planDay && (
+              <p className="plan-preview form-plan-preview">
+                <CalendarClock size={14} />
+                <span>{planWhenLabel(planDay, planTime || null)}</span>
+                <button
+                  type="button"
+                  className="plan-clear-inline"
+                  onClick={() => {
+                    setPlanDay('');
+                    setPlanTime('');
+                  }}
+                  aria-label="حذف برنامه"
+                >
+                  <X size={13} /> حذف
+                </button>
+              </p>
+            )}
 
             <div className="field">
               <span>رنگ کاور (وقتی عکس نداری)</span>

@@ -1,7 +1,8 @@
-import { Clapperboard, Flame, Info, Play, Plus, RotateCcw, Sparkles, Star, Tv } from 'lucide-react';
+import { CalendarClock, Check, Clapperboard, Flame, Info, Play, Plus, RotateCcw, Sparkles, Star, Tv } from 'lucide-react';
 import { getNextEpisode } from '../lib/db';
 import { faDate, faDayLabel, faDigits, faFullDate, faNum } from '../lib/format';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from '../lib/level';
+import { isOverdue, planWhenLabel, upcomingPlans } from '../lib/plan';
 import { continueWatching, computeStreak } from '../lib/stats';
 import { useApp } from '../lib/state';
 import type { LogRow } from '../lib/types';
@@ -15,11 +16,13 @@ function logSentence(l: LogRow): string {
 }
 
 export default function Dashboard() {
-  const { snapshot, level, openTitle, openAdd, actions } = useApp();
+  const { snapshot, level, openTitle, openAdd, setTab, actions } = useApp();
   const { titles, logs, days } = snapshot;
   const streak = computeStreak(days);
   const watching = continueWatching(titles);
   const recent = logs.slice(0, 7);
+  const plans = upcomingPlans(titles, 3);
+  const plannedTotal = titles.filter((t) => !!t.plan_day).length;
 
   const moviesWatched = titles.filter((t) => t.type === 'movie' && t.watched === 1).length;
   const episodesWatched = titles.reduce((sum, t) => sum + (t.type === 'series' ? t.watched_episodes : 0), 0);
@@ -100,8 +103,8 @@ export default function Dashboard() {
           </div>
           <h2>به سینما لِوِل خوش اومدی!</h2>
           <p>
-            فیلم‌ها و سریال‌هایی که می‌بینی رو اینجا ثبت کن، عکس پوسترشون رو بذار، به هر کدوم از ۱۰ ستاره امتیاز بده و با هر فیلم و
-            هر قسمت جدید امتیاز بگیر و لِوِل‌آپ شو.
+            فیلم‌ها و سریال‌هایی که می‌بینی رو اینجا ثبت کن، عکس پوسترشون رو بذار، برای دیدنشون برنامه بذار، به هر کدوم از ۱۰
+            ستاره امتیاز بده و با هر فیلم و هر قسمت جدید امتیاز بگیر و لِوِل‌آپ شو.
           </p>
           <div className="welcome-actions">
             <button type="button" className="btn btn-gold btn-lg" onClick={openAdd}>
@@ -114,6 +117,7 @@ export default function Dashboard() {
           <div className="welcome-features">
             <span>💾 دیتابیس SQLite لوکال</span>
             <span>🖼️ عکس پوستر برای هر عنوان</span>
+            <span>🗓️ برنامه‌ریزی برای تماشا</span>
             <span>📺 قسمت‌بندی جدا برای هر فصل</span>
             <span>🏆 سیستم امتیاز و لِوِل</span>
           </div>
@@ -150,6 +154,71 @@ export default function Dashboard() {
               <div className="stat-lbl">میانگین امتیازها</div>
             </div>
           </section>
+
+          {plans.length > 0 && (
+            <section className="section">
+              <SectionHeader
+                title="برنامهٔ تماشا"
+                action={
+                  <button type="button" className="link-btn" onClick={() => setTab('plan')}>
+                    <CalendarClock size={14} /> همهٔ برنامه‌ها ({faNum(plannedTotal)})
+                  </button>
+                }
+              />
+              <div className="plan-list">
+                {plans.map((t) => {
+                  const overdue = isOverdue(t.plan_day);
+                  return (
+                    <article key={t.id} className={`continue-card plan-card plan-mini ${overdue ? 'is-overdue' : ''}`}>
+                      <Cover name={t.name} color={t.color} type={t.type} poster={t.poster} className="continue-poster" />
+                      <div
+                        className="continue-info plan-card-main"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openTitle(t.id)}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openTitle(t.id);
+                          }
+                        }}
+                      >
+                        <div className="continue-top">
+                          <h3>{t.name}</h3>
+                          <span className={`plan-when ${overdue ? 'plan-when-overdue' : ''}`}>
+                            <CalendarClock size={13} />
+                            {planWhenLabel(t.plan_day ?? '', t.plan_time)}
+                          </span>
+                        </div>
+                        <span className="plan-meta">
+                          {t.type === 'movie' ? 'فیلم' : 'سریال'} • {t.genre}
+                          {t.year ? ` • ${faDigits(t.year)}` : ''}
+                        </span>
+                      </div>
+                      {t.type === 'movie' ? (
+                        <button
+                          type="button"
+                          className="btn btn-red btn-sm plan-main-action"
+                          onClick={() => actions.setMovieWatched(t.id, true)}
+                        >
+                          <Check size={14} /> دیدم
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-gold btn-sm plan-main-action"
+                          onClick={() => openTitle(t.id)}
+                        >
+                          <Play size={14} fill="currentColor" /> تماشا
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {watching.length > 0 && (
             <section className="section">

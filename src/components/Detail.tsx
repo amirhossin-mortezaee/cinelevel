@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
+  CalendarClock,
   Check,
   CircleCheck,
   Clapperboard,
+  ImagePlus,
   Pencil,
   Play,
   Plus,
@@ -16,10 +18,13 @@ import {
 import { STATUS_LABEL, TYPE_LABEL } from '../lib/constants';
 import { getSeasonsWithEpisodes } from '../lib/db';
 import { faDate, faDigits, faFullDate, faNum } from '../lib/format';
+import { fileToPoster } from '../lib/image';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from '../lib/level';
+import { planWhenLabel } from '../lib/plan';
 import { useApp } from '../lib/state';
 import type { EpisodeRow, SeasonRow } from '../lib/types';
 import { ConfirmDialog, Cover, Modal, ModalHeader, ProgressBar, Stars, Stepper } from './bits';
+import PlanModal from './PlanModal';
 
 function ratingWord(r: number): string {
   if (r <= 0) return '';
@@ -210,24 +215,43 @@ function EpisodePrompt({
 /* ------------------------------- Detail ------------------------------- */
 
 export default function Detail() {
-  const { snapshot, detailId, closeTitle, openEdit, actions, toast } = useApp();
+  const { snapshot, detailId, closeTitle, openEdit, actions, toast, tab } = useApp();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [seasonPrompt, setSeasonPrompt] = useState(false);
   const [episodePrompt, setEpisodePrompt] = useState<SeasonRow | null>(null);
   const [seasonEditId, setSeasonEditId] = useState<number | null>(null);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [posterBusy, setPosterBusy] = useState(false);
+  const posterInputRef = useRef<HTMLInputElement>(null);
 
   const title = detailId != null ? snapshot.titles.find((t) => t.id === detailId) : undefined;
+  const backLabel = tab === 'plan' ? 'بازگشت به برنامه' : tab === 'dashboard' ? 'بازگشت به داشبورد' : 'بازگشت به کتابخانه';
 
   if (!title) {
     return (
       <div className="page">
         <button type="button" className="back-link" onClick={closeTitle}>
-          <ArrowRight size={16} /> بازگشت به کتابخانه
+          <ArrowRight size={16} /> {backLabel}
         </button>
         <div className="card muted-card">این عنوان پیدا نشد یا حذف شده.</div>
       </div>
     );
   }
+
+  const changePoster = async (file: File | undefined) => {
+    if (!file || posterBusy) return;
+    setPosterBusy(true);
+    try {
+      const dataUrl = await fileToPoster(file);
+      await actions.setPoster(title.id, dataUrl);
+      toast('پوستر جدید ذخیره شد', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'عکس انتخاب‌شده قابل استفاده نیست.', 'warn');
+    } finally {
+      setPosterBusy(false);
+      if (posterInputRef.current) posterInputRef.current.value = '';
+    }
+  };
 
   const isSeries = title.type === 'series';
   const { seasons, episodes } = isSeries ? getSeasonsWithEpisodes(title.id) : { seasons: [], episodes: [] };
@@ -240,18 +264,36 @@ export default function Detail() {
   return (
     <div className="page detail-page">
       <button type="button" className="back-link" onClick={closeTitle}>
-        <ArrowRight size={16} /> بازگشت به کتابخانه
+        <ArrowRight size={16} /> {backLabel}
       </button>
 
       <section className="detail-hero">
-        <Cover
-          name={title.name}
-          color={title.color}
-          type={title.type}
-          poster={title.poster}
-          className="detail-poster"
-          eager
-        />
+        <div className="detail-poster-wrap">
+          <Cover
+            name={title.name}
+            color={title.color}
+            type={title.type}
+            poster={title.poster}
+            className="detail-poster"
+            eager
+          />
+          <button
+            type="button"
+            className="poster-edit-btn"
+            onClick={() => posterInputRef.current?.click()}
+            disabled={posterBusy}
+          >
+            <ImagePlus size={14} /> {posterBusy ? 'در حال ذخیره…' : title.poster ? 'تغییر پوستر' : 'افزودن پوستر'}
+          </button>
+          <input
+            ref={posterInputRef}
+            type="file"
+            accept="image/*"
+            className="visually-hidden"
+            aria-label="انتخاب عکس پوستر"
+            onChange={(e) => changePoster(e.target.files?.[0])}
+          />
+        </div>
         <div className="detail-hero-info">
           <div className="detail-chips">
             <span className="chip chip-ink">
@@ -448,6 +490,38 @@ export default function Detail() {
             </div>
           </section>
 
+          <section className="card side-card plan-side-card">
+            <h3 className="side-title">
+              <CalendarClock size={17} /> برنامهٔ تماشا
+            </h3>
+            {title.plan_day ? (
+              <>
+                <p className="plan-side-when">{planWhenLabel(title.plan_day, title.plan_time)}</p>
+                <div className="side-actions">
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => setPlanOpen(true)}>
+                    <Pencil size={14} /> تغییر برنامه
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => actions.setPlan(title.id, null, null)}
+                  >
+                    حذف برنامه
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="plan-side-empty">هنوز برای دیدنش روز و ساعتی مشخص نکردی.</p>
+                <div className="side-actions">
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => setPlanOpen(true)}>
+                    <CalendarClock size={14} /> برنامه‌ریزی برای تماشا
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+
           <section className="card side-card">
             <h3 className="side-title">
               <Calendar size={17} /> اطلاعات
@@ -495,6 +569,8 @@ export default function Detail() {
           </section>
         </aside>
       </div>
+
+      {planOpen && <PlanModal title={title} onClose={() => setPlanOpen(false)} />}
 
       {confirmDelete && (
         <ConfirmDialog
