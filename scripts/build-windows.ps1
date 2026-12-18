@@ -20,7 +20,7 @@ $exe = Join-Path $out 'CineLevel.exe'
 $icon = Join-Path $root 'public\favicon.ico'
 
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu /win32icon:$icon /out:$exe `
-    /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    /r:System.dll /r:System.Core.dll /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
     (Join-Path $root 'launcher\CineLevel.cs')
 if ($LASTEXITCODE -ne 0) { throw 'launcher compile failed' }
 

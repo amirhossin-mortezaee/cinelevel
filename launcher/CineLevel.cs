@@ -1,10 +1,13 @@
 // CineLevel desktop launcher (C# 5, .NET Framework 4.x)
 // - Serves the bundled web app (www/) on http://127.0.0.1:<port>/ with a tiny static HTTP server.
-// - Opens Microsoft Edge (or Chrome) in app-window mode with a dedicated profile so data (IndexedDB/SQLite) persists.
-// - Only one server is needed: launching again just opens another app window against the running server.
+// - Opens Chrome (or Edge when Chrome is not installed) in app-window mode with a dedicated profile so data (IndexedDB/SQLite) persists.
+// - Launching a new CineLevel takes over: any previous launcher and its app window are closed,
+//   the old service-worker cache is wiped, and the fresh release is served. This is what makes
+//   "download the new zip, extract over the old folder, run the exe" actually show the new version.
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Management;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -44,6 +47,11 @@ namespace CineLevelLauncher
                 }
                 return 1;
             }
+
+            // Close a previous launcher / app window first so the port is free and the
+            // browser does not keep showing the old release from its service-worker cache.
+            if (!serverOnly) CloseRunningApp();
+            WipeServiceWorkerState();
 
             // Start the static server, or detect an already running CineLevel instance.
             TcpListener listener = null;
@@ -96,7 +104,8 @@ namespace CineLevelLauncher
 
             if (!noShortcut) EnsureDesktopShortcut();
 
-            string url = "http://127.0.0.1:" + port + "/";
+            // shell=desktop tells the app it runs from the local launcher (no service worker).
+            string url = "http://127.0.0.1:" + port + "/?shell=desktop";
 
             if (alreadyRunning)
             {
@@ -137,24 +146,112 @@ namespace CineLevelLauncher
             return null;
         }
 
+        /* ------------------------- Takeover from older copies ------------------------- */
+
+        private static string ProfileDir()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CineLevel", "BrowserProfile");
+        }
+
+        // Stops other CineLevel launchers and the app windows that use the dedicated profile
+        // (never the user's normal browser windows, which use a different profile).
+        private static void CloseRunningApp()
+        {
+            try
+            {
+                int self = Process.GetCurrentProcess().Id;
+                Process[] launchers = Process.GetProcessesByName("CineLevel");
+                for (int i = 0; i < launchers.Length; i++)
+                {
+                    Process p = launchers[i];
+                    try
+                    {
+                        if (p.Id == self) continue;
+                        p.Kill();
+                        p.WaitForExit(1500);
+                    }
+                    catch { }
+                    finally { p.Dispose(); }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string profile = ProfileDir();
+                // Only shell processes carry the profile on their command line; each one is
+                // asked to close first and killed if it does not exit promptly.
+                string query = "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe' OR Name='firefox.exe'";
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(query))
+                using (ManagementObjectCollection results = searcher.Get())
+                {
+                    foreach (ManagementObject mo in results)
+                    {
+                        try
+                        {
+                            object cmdObj = mo["CommandLine"];
+                            string cmd = cmdObj == null ? null : cmdObj.ToString();
+                            if (cmd == null || cmd.IndexOf(profile, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            int pid = Convert.ToInt32(mo["ProcessId"]);
+                            try
+                            {
+                                using (Process p = Process.GetProcessById(pid))
+                                {
+                                    p.Kill();
+                                    p.WaitForExit(1500);
+                                }
+                            }
+                            catch { }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // Removes the browser's service-worker store for the app profile. The app data
+        // (IndexedDB / SQLite) lives elsewhere and is left untouched.
+        private static void WipeServiceWorkerState()
+        {
+            try
+            {
+                string sw = Path.Combine(ProfileDir(), "Default", "Service Worker");
+                for (int attempt = 0; attempt < 8 && Directory.Exists(sw); attempt++)
+                {
+                    try
+                    {
+                        Directory.Delete(sw, true);
+                        break;
+                    }
+                    catch
+                    {
+                        Thread.Sleep(250);
+                    }
+                }
+            }
+            catch { }
+        }
+
         /* ------------------------- Browser launch ------------------------- */
 
         private static Process OpenBrowser(string url)
         {
-            string profileDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CineLevel", "BrowserProfile");
+            string profileDir = ProfileDir();
             try { Directory.CreateDirectory(profileDir); } catch { }
 
             string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            // Chrome first, then Edge: the app runs in whichever Chromium browser is installed.
             string[] candidates = new string[]
             {
-                Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
-                Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"),
                 Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"),
                 Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe")
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
+                Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe")
             };
 
             string arguments = "--app=\"" + url + "\" --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check --disable-background-mode --window-size=1280,880";

@@ -14,9 +14,29 @@ if (!outDir || !base) {
 }
 
 // Vite's --emptyOutDir can silently keep stale hashed assets; wipe the target ourselves.
-const outPath = path.resolve(process.cwd(), outDir);
-if (outPath !== path.resolve(process.cwd())) {
-  fs.rmSync(outPath, { recursive: true, force: true });
+// On some Windows drives a direct fs.rmSync of the output folder quietly does nothing,
+// so the folder is first moved aside and the moved copy is removed afterwards.
+const root = process.cwd();
+const outPath = path.resolve(root, outDir);
+if (outPath !== path.resolve(root)) {
+  if (fs.existsSync(outPath)) {
+    const trash = path.join(root, `.${path.basename(outPath)}.old-${Date.now()}`);
+    try {
+      fs.renameSync(outPath, trash);
+    } catch {
+      // fall through and let Vite's --emptyOutDir try
+    }
+    if (fs.existsSync(trash)) {
+      try {
+        fs.rmSync(trash, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+      } catch {
+        // ignore; it is a dot-folder outside the build output
+      }
+      if (fs.existsSync(trash)) {
+        spawnSync('cmd', ['/c', 'rmdir', '/s', '/q', trash], { stdio: 'ignore' });
+      }
+    }
+  }
   fs.mkdirSync(outPath, { recursive: true });
 }
 
