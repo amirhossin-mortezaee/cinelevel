@@ -2133,6 +2133,69 @@ p {
   text-overflow: ellipsis;
 }
 
+/* Per-episode watch plan: each episode tile sits above its own «برنامه» day button */
+
+.ep-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ep-item .ep-chip {
+  flex: 1;
+}
+
+.ep-plan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1.5px dashed var(--ink);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.1s var(--ease),
+    background-color 0.12s ease;
+}
+
+.ep-plan-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ep-plan-btn svg {
+  flex: 0 0 auto;
+}
+
+.ep-plan-btn.has-plan {
+  border-style: solid;
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.ep-plan-btn:active {
+  transform: translate(1px, 1px);
+}
+
+@media (hover: hover) {
+  .ep-plan-btn:hover {
+    background: var(--card);
+  }
+  .ep-plan-btn.has-plan:hover {
+    background: var(--gold);
+  }
+}
+
 .season-foot {
   display: flex;
   justify-content: flex-start;
@@ -3764,6 +3827,14 @@ p {
   white-space: nowrap;
 }
 
+/* Season/episode tag inside a planned-episode card title */
+
+.plan-ep-tag {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
 .plan-actions {
   flex: 0 0 auto;
   display: flex;
@@ -3951,6 +4022,57 @@ p {
 .plan-side-card .side-actions {
   padding-top: 0;
   border-top: 0;
+}
+
+/* Planned episodes summary on the detail page */
+
+.plan-side-eps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px dashed var(--line);
+}
+
+.plan-side-eps-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+
+.plan-side-ep-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.plan-side-ep-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.plan-side-ep-list li b {
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.plan-side-ep-list li b.is-overdue {
+  color: var(--red-2);
+}
+
+.plan-side-ep-list li.plan-side-more {
+  font-size: 11px;
 }
 
 /* Poster shortcuts */

@@ -5,7 +5,7 @@ import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from '../lib/level';
 import { isOverdue, planWhenLabel, upcomingPlans } from '../lib/plan';
 import { continueWatching, computeStreak } from '../lib/stats';
 import { useApp } from '../lib/state';
-import type { LogRow } from '../lib/types';
+import type { LogRow, PlannedEpisode, Title } from '../lib/types';
 import { Cover, ProgressBar, SectionHeader } from './bits';
 
 function logSentence(l: LogRow): string {
@@ -21,8 +21,19 @@ export default function Dashboard() {
   const streak = computeStreak(days);
   const watching = continueWatching(titles);
   const recent = logs.slice(0, 7);
-  const plans = upcomingPlans(titles, 3);
-  const plannedTotal = titles.filter((t) => !!t.plan_day).length;
+  // Upcoming watch plans: whole titles and single scheduled episodes, earliest day first.
+  const episodePlans = snapshot.plannedEpisodes;
+  const titleById = new Map(titles.map((t) => [t.id, t]));
+  type UpcomingEntry =
+    | { kind: 'title'; day: string; title: Title }
+    | { kind: 'episode'; day: string; ep: PlannedEpisode };
+  const upcoming: UpcomingEntry[] = [
+    ...upcomingPlans(titles, 4).map((t) => ({ kind: 'title' as const, day: t.plan_day ?? '', title: t })),
+    ...episodePlans.slice(0, 4).map((ep) => ({ kind: 'episode' as const, day: ep.plan_day, ep })),
+  ]
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.kind === b.kind ? 0 : a.kind === 'title' ? -1 : 1))
+    .slice(0, 4);
+  const plannedTotal = titles.filter((t) => !!t.plan_day).length + episodePlans.length;
 
   const moviesWatched = titles.filter((t) => t.type === 'movie' && t.watched === 1).length;
   const episodesWatched = titles.reduce((sum, t) => sum + (t.type === 'series' ? t.watched_episodes : 0), 0);
@@ -155,7 +166,7 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {plans.length > 0 && (
+          {upcoming.length > 0 && (
             <section className="section">
               <SectionHeader
                 title="برنامهٔ تماشا"
@@ -166,10 +177,67 @@ export default function Dashboard() {
                 }
               />
               <div className="plan-list">
-                {plans.map((t) => {
-                  const overdue = isOverdue(t.plan_day);
+                {upcoming.map((entry) => {
+                  if (entry.kind === 'title') {
+                    const t = entry.title;
+                    const overdue = isOverdue(t.plan_day);
+                    return (
+                      <article key={t.id} className={`continue-card plan-card plan-mini ${overdue ? 'is-overdue' : ''}`}>
+                        <Cover name={t.name} color={t.color} type={t.type} poster={t.poster} className="continue-poster" />
+                        <div
+                          className="continue-info plan-card-main"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openTitle(t.id)}
+                          onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openTitle(t.id);
+                            }
+                          }}
+                        >
+                          <div className="continue-top">
+                            <h3>{t.name}</h3>
+                            <span className={`plan-when ${overdue ? 'plan-when-overdue' : ''}`}>
+                              <CalendarClock size={13} />
+                              {planWhenLabel(t.plan_day ?? '', t.plan_time)}
+                            </span>
+                          </div>
+                          <span className="plan-meta">
+                            {t.type === 'movie' ? 'فیلم' : 'سریال'} • {t.genre}
+                            {t.year ? ` • ${faDigits(t.year)}` : ''}
+                          </span>
+                        </div>
+                        {t.type === 'movie' ? (
+                          <button
+                            type="button"
+                            className="btn btn-red btn-sm plan-main-action"
+                            onClick={() => actions.setMovieWatched(t.id, true)}
+                          >
+                            <Check size={14} /> دیدم
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-gold btn-sm plan-main-action"
+                            onClick={() => openTitle(t.id)}
+                          >
+                            <Play size={14} fill="currentColor" /> تماشا
+                          </button>
+                        )}
+                      </article>
+                    );
+                  }
+                  const ep = entry.ep;
+                  const t = titleById.get(ep.title_id);
+                  if (!t) return null;
+                  const overdue = isOverdue(ep.plan_day);
                   return (
-                    <article key={t.id} className={`continue-card plan-card plan-mini ${overdue ? 'is-overdue' : ''}`}>
+                    <article
+                      key={`ep-${ep.episode_id}`}
+                      className={`continue-card plan-card plan-mini plan-ep-card ${overdue ? 'is-overdue' : ''}`}
+                    >
                       <Cover name={t.name} color={t.color} type={t.type} poster={t.poster} className="continue-poster" />
                       <div
                         className="continue-info plan-card-main"
@@ -185,34 +253,28 @@ export default function Dashboard() {
                         }}
                       >
                         <div className="continue-top">
-                          <h3>{t.name}</h3>
+                          <h3>
+                            {t.name}{' '}
+                            <span className="plan-ep-tag">
+                              فصل {faDigits(ep.season_number)} • قسمت {faDigits(ep.episode_number)}
+                            </span>
+                          </h3>
                           <span className={`plan-when ${overdue ? 'plan-when-overdue' : ''}`}>
                             <CalendarClock size={13} />
-                            {planWhenLabel(t.plan_day ?? '', t.plan_time)}
+                            {planWhenLabel(ep.plan_day, null)}
                           </span>
                         </div>
                         <span className="plan-meta">
-                          {t.type === 'movie' ? 'فیلم' : 'سریال'} • {t.genre}
-                          {t.year ? ` • ${faDigits(t.year)}` : ''}
+                          {ep.episode_name ?? `قسمت ${faDigits(ep.episode_number)} از فصل ${faDigits(ep.season_number)}`}
                         </span>
                       </div>
-                      {t.type === 'movie' ? (
-                        <button
-                          type="button"
-                          className="btn btn-red btn-sm plan-main-action"
-                          onClick={() => actions.setMovieWatched(t.id, true)}
-                        >
-                          <Check size={14} /> دیدم
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-gold btn-sm plan-main-action"
-                          onClick={() => openTitle(t.id)}
-                        >
-                          <Play size={14} fill="currentColor" /> تماشا
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="btn btn-red btn-sm plan-main-action"
+                        onClick={() => actions.toggleEpisode(ep.episode_id, true)}
+                      >
+                        <Check size={14} /> دیدم
+                      </button>
                     </article>
                   );
                 })}

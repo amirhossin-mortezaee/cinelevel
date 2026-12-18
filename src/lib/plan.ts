@@ -30,8 +30,29 @@ export function planWhenLabel(planDay: string, planTime: string | null, today: s
   return time ? `${date} • ${time}` : date;
 }
 
+export type PlanBucketKey = 'overdue' | 'today' | 'tomorrow' | 'week' | 'later';
+
+export const PLAN_BUCKETS: { key: PlanBucketKey; label: string }[] = [
+  { key: 'overdue', label: 'عقب‌افتاده' },
+  { key: 'today', label: 'امروز' },
+  { key: 'tomorrow', label: 'فردا' },
+  { key: 'week', label: 'تا یک هفتهٔ آینده' },
+  { key: 'later', label: 'بعدتر' },
+];
+
+/** Bucket for a plan day: overdue / today / tomorrow / within a week / later. */
+export function planBucket(day: string, today: string = dayKey()): PlanBucketKey {
+  const tomorrow = shiftDayKey(today, 1);
+  const weekEnd = shiftDayKey(today, 6);
+  if (day < today) return 'overdue';
+  if (day === today) return 'today';
+  if (day === tomorrow) return 'tomorrow';
+  if (day <= weekEnd) return 'week';
+  return 'later';
+}
+
 export interface PlanGroup {
-  key: 'overdue' | 'today' | 'tomorrow' | 'week' | 'later';
+  key: PlanBucketKey;
   label: string;
   items: Title[];
 }
@@ -39,20 +60,10 @@ export interface PlanGroup {
 /** Splits planned titles into overdue / today / tomorrow / this week / later buckets. */
 export function groupPlans(titles: Title[]): PlanGroup[] {
   const today = dayKey();
-  const tomorrow = shiftDayKey(today, 1);
-  const weekEnd = shiftDayKey(today, 6);
-  const groups: PlanGroup[] = [
-    { key: 'overdue', label: 'عقب‌افتاده', items: [] },
-    { key: 'today', label: 'امروز', items: [] },
-    { key: 'tomorrow', label: 'فردا', items: [] },
-    { key: 'week', label: 'تا یک هفتهٔ آینده', items: [] },
-    { key: 'later', label: 'بعدتر', items: [] },
-  ];
+  const groups: PlanGroup[] = PLAN_BUCKETS.map((b) => ({ key: b.key, label: b.label, items: [] }));
   const byKey = new Map(groups.map((g) => [g.key, g]));
   for (const t of sortPlanned(titles)) {
-    const day = t.plan_day ?? '';
-    const bucket = day < today ? 'overdue' : day === today ? 'today' : day === tomorrow ? 'tomorrow' : day <= weekEnd ? 'week' : 'later';
-    byKey.get(bucket)!.items.push(t);
+    byKey.get(planBucket(t.plan_day ?? '', today))!.items.push(t);
   }
   return groups.filter((g) => g.items.length > 0);
 }

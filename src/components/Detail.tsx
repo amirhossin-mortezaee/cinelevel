@@ -20,10 +20,11 @@ import { getSeasonsWithEpisodes } from '../lib/db';
 import { faDate, faDigits, faFullDate, faNum } from '../lib/format';
 import { fileToPoster } from '../lib/image';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from '../lib/level';
-import { planWhenLabel } from '../lib/plan';
+import { isOverdue, planWhenLabel } from '../lib/plan';
 import { useApp } from '../lib/state';
 import type { EpisodeRow, SeasonRow } from '../lib/types';
 import { ConfirmDialog, Cover, Modal, ModalHeader, ProgressBar, Stars, Stepper } from './bits';
+import EpisodePlanModal from './EpisodePlanModal';
 import PlanModal from './PlanModal';
 
 function ratingWord(r: number): string {
@@ -221,6 +222,7 @@ export default function Detail() {
   const [episodePrompt, setEpisodePrompt] = useState<SeasonRow | null>(null);
   const [seasonEditId, setSeasonEditId] = useState<number | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
+  const [epPlanTarget, setEpPlanTarget] = useState<EpisodeRow | null>(null);
   const [posterBusy, setPosterBusy] = useState(false);
   const posterInputRef = useRef<HTMLInputElement>(null);
 
@@ -260,6 +262,9 @@ export default function Detail() {
   const nextSeasonNumber = seasons.length ? Math.max(...seasons.map((s) => s.number)) + 1 : 1;
   const editSeason = seasonEditId != null ? (seasons.find((s) => s.id === seasonEditId) ?? null) : null;
   const editEpisodes = editSeason ? episodes.filter((e) => e.season_id === editSeason.id) : [];
+  const episodePlans = isSeries ? snapshot.plannedEpisodes.filter((p) => p.title_id === title.id) : [];
+  const epPlanSeason =
+    epPlanTarget != null ? (seasons.find((s) => s.id === epPlanTarget.season_id)?.number ?? 1) : 1;
 
   return (
     <div className="page detail-page">
@@ -429,27 +434,44 @@ export default function Detail() {
                     ) : (
                       <div className="ep-grid">
                         {eps.map((ep) => (
-                          <button
-                            key={ep.id}
-                            type="button"
-                            className={`ep-chip ${ep.watched ? 'watched' : ''}`}
-                            aria-pressed={!!ep.watched}
-                            title={ep.watched_at ? `دیده‌شده در ${faFullDate(ep.watched_at)}` : `علامت زدن قسمت ${faDigits(ep.number)}`}
-                            onClick={() => actions.toggleEpisode(ep.id, !ep.watched)}
-                          >
-                            <span className="ep-box">{ep.watched ? <Check size={14} strokeWidth={3} /> : null}</span>
-                            <span className="ep-text">
-                              <span className="ep-num">قسمت {faDigits(ep.number)}</span>
-                              {ep.name ? <span className="ep-name">{ep.name}</span> : null}
-                            </span>
-                            <span className="ep-xp">
-                              {ep.watched
-                                ? ep.watched_at
-                                  ? faDate(ep.watched_at)
-                                  : 'دیده‌شد'
-                                : `+${faNum(POINTS_EPISODE)}`}
-                            </span>
-                          </button>
+                          <div key={ep.id} className="ep-item">
+                            <button
+                              type="button"
+                              className={`ep-chip ${ep.watched ? 'watched' : ''}`}
+                              aria-pressed={!!ep.watched}
+                              title={ep.watched_at ? `دیده‌شده در ${faFullDate(ep.watched_at)}` : `علامت زدن قسمت ${faDigits(ep.number)}`}
+                              onClick={() => actions.toggleEpisode(ep.id, !ep.watched)}
+                            >
+                              <span className="ep-box">{ep.watched ? <Check size={14} strokeWidth={3} /> : null}</span>
+                              <span className="ep-text">
+                                <span className="ep-num">قسمت {faDigits(ep.number)}</span>
+                                {ep.name ? <span className="ep-name">{ep.name}</span> : null}
+                              </span>
+                              <span className="ep-xp">
+                                {ep.watched
+                                  ? ep.watched_at
+                                    ? faDate(ep.watched_at)
+                                    : 'دیده‌شد'
+                                  : `+${faNum(POINTS_EPISODE)}`}
+                              </span>
+                            </button>
+                            {!ep.watched && (
+                              <button
+                                type="button"
+                                className={`ep-plan-btn ${ep.plan_day ? 'has-plan' : ''}`}
+                                onClick={() => setEpPlanTarget(ep)}
+                                aria-label={
+                                  ep.plan_day
+                                    ? `تغییر برنامهٔ قسمت ${faDigits(ep.number)} از فصل ${faDigits(season.number)}`
+                                    : `برنامه‌ریزی برای قسمت ${faDigits(ep.number)} از فصل ${faDigits(season.number)}`
+                                }
+                                title={ep.plan_day ? 'تغییر برنامهٔ این قسمت' : 'برنامه‌ریزی برای دیدن این قسمت'}
+                              >
+                                <CalendarClock size={12} />
+                                <span>{ep.plan_day ? planWhenLabel(ep.plan_day, null) : 'برنامه'}</span>
+                              </button>
+                            )}
+                          </div>
                         ))}
                       </div>
                     )}
@@ -520,6 +542,24 @@ export default function Detail() {
                 </div>
               </>
             )}
+            {episodePlans.length > 0 && (
+              <div className="plan-side-eps">
+                <span className="plan-side-eps-title">برنامهٔ قسمت‌ها ({faDigits(episodePlans.length)})</span>
+                <ul className="plan-side-ep-list">
+                  {episodePlans.slice(0, 4).map((p) => (
+                    <li key={p.episode_id}>
+                      <span>
+                        فصل {faDigits(p.season_number)} • قسمت {faDigits(p.episode_number)}
+                      </span>
+                      <b className={isOverdue(p.plan_day) ? 'is-overdue' : ''}>{planWhenLabel(p.plan_day, null)}</b>
+                    </li>
+                  ))}
+                  {episodePlans.length > 4 && (
+                    <li className="plan-side-more">و {faDigits(episodePlans.length - 4)} قسمت دیگر…</li>
+                  )}
+                </ul>
+              </div>
+            )}
           </section>
 
           <section className="card side-card">
@@ -571,6 +611,21 @@ export default function Detail() {
       </div>
 
       {planOpen && <PlanModal title={title} onClose={() => setPlanOpen(false)} />}
+
+      {epPlanTarget && (
+        <EpisodePlanModal
+          key={epPlanTarget.id}
+          episode={{
+            id: epPlanTarget.id,
+            number: epPlanTarget.number,
+            name: epPlanTarget.name,
+            plan_day: epPlanTarget.plan_day,
+          }}
+          titleName={title.name}
+          seasonNumber={epPlanSeason}
+          onClose={() => setEpPlanTarget(null)}
+        />
+      )}
 
       {confirmDelete && (
         <ConfirmDialog

@@ -4,7 +4,7 @@ import { STATUS_LABEL } from '../lib/constants';
 import { faDigits, faNum } from '../lib/format';
 import { isOverdue, planWhenLabel } from '../lib/plan';
 import { useApp } from '../lib/state';
-import type { Title, TitleStatus } from '../lib/types';
+import type { PlannedEpisode, Title, TitleStatus } from '../lib/types';
 import { Cover, EmptyState, ProgressBar } from './bits';
 import PlanModal from './PlanModal';
 
@@ -45,6 +45,13 @@ export default function Library() {
   const [sort, setSort] = useState<Sort>('newest');
   const [planId, setPlanId] = useState<number | null>(null);
   const planning = planId != null ? (snapshot.titles.find((t) => t.id === planId) ?? null) : null;
+
+  // Next scheduled episode per series (snapshot.plannedEpisodes is already sorted by day).
+  const nextEpPlan = useMemo(() => {
+    const map = new Map<number, PlannedEpisode>();
+    for (const p of snapshot.plannedEpisodes) if (!map.has(p.title_id)) map.set(p.title_id, p);
+    return map;
+  }, [snapshot.plannedEpisodes]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -169,7 +176,9 @@ export default function Library() {
             </EmptyState>
           ) : (
             <div className="poster-grid">
-              {filtered.map((t) => (
+              {filtered.map((t) => {
+                const nextEp = t.plan_day ? undefined : nextEpPlan.get(t.id);
+                return (
                 <article
                   key={t.id}
                   className="poster-card"
@@ -208,16 +217,21 @@ export default function Library() {
                         </span>
                       </div>
                     )}
-                    {t.plan_day && (
+                    {t.plan_day ? (
                       <span className={`poster-plan ${isOverdue(t.plan_day) ? 'is-overdue' : ''}`}>
                         <CalendarClock size={12} /> {planWhenLabel(t.plan_day, t.plan_time)}
                       </span>
-                    )}
+                    ) : nextEp ? (
+                      <span className={`poster-plan ${isOverdue(nextEp.plan_day) ? 'is-overdue' : ''}`}>
+                        <CalendarClock size={12} /> قسمت {faDigits(nextEp.episode_number)} •{' '}
+                        {planWhenLabel(nextEp.plan_day, null)}
+                      </span>
+                    ) : null}
                     <div className="poster-foot">
                       <span className={`status-chip status-${t.status}`}>{STATUS_LABEL[t.status]}</span>
                       <button
                         type="button"
-                        className={`poster-plan-btn ${t.plan_day ? 'has-plan' : ''}`}
+                        className={`poster-plan-btn ${t.plan_day || nextEp ? 'has-plan' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setPlanId(t.id);
@@ -231,7 +245,8 @@ export default function Library() {
                     </div>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </>

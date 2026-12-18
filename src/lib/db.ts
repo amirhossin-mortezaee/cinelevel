@@ -5,7 +5,17 @@ import { idbLoad, idbSave } from './idb';
 import { makeDemoPoster } from './demoPosters';
 import { addDays, dayKey } from './format';
 import { POINTS_EPISODE, POINTS_MOVIE, POINTS_REWATCH } from './level';
-import type { EpisodeRow, LogRow, SeasonRow, Snapshot, Title, TitleRow, TitleStatus, TitleType } from './types';
+import type {
+  EpisodeRow,
+  LogRow,
+  PlannedEpisode,
+  SeasonRow,
+  Snapshot,
+  Title,
+  TitleRow,
+  TitleStatus,
+  TitleType,
+} from './types';
 
 let db: Database | null = null;
 let sqlPromise: Promise<SqlJsStatic> | null = null;
@@ -52,6 +62,7 @@ CREATE TABLE IF NOT EXISTS episodes (
   name TEXT,
   watched INTEGER NOT NULL DEFAULT 0,
   watched_at TEXT,
+  plan_day TEXT,
   UNIQUE (season_id, number)
 );
 CREATE TABLE IF NOT EXISTS watch_log (
@@ -89,7 +100,11 @@ function migrateDatabase(database: Database): void {
   if (!cols.includes('plan_time')) {
     database.run('ALTER TABLE titles ADD COLUMN plan_time TEXT');
   }
-  database.run('PRAGMA user_version = 3');
+  const epCols = tableColumns(database, 'episodes');
+  if (!epCols.includes('plan_day')) {
+    database.run('ALTER TABLE episodes ADD COLUMN plan_day TEXT');
+  }
+  database.run('PRAGMA user_version = 4');
 }
 
 export async function initDb(): Promise<void> {
@@ -225,7 +240,16 @@ export function loadSnapshot(): Snapshot {
     dbSize = 0;
   }
 
-  return { titles, logs, days, xp, dbSize };
+  const plannedEpisodes = all<PlannedEpisode>(`
+    SELECT e.id AS episode_id, e.title_id, s.number AS season_number, e.number AS episode_number,
+      e.name AS episode_name, e.plan_day
+    FROM episodes e
+    JOIN seasons s ON s.id = e.season_id
+    WHERE e.plan_day IS NOT NULL AND e.watched = 0
+    ORDER BY e.plan_day, s.number, e.number
+  `);
+
+  return { titles, logs, days, xp, dbSize, plannedEpisodes };
 }
 
 /* ------------------------------ mutations ------------------------------ */
@@ -327,6 +351,13 @@ export function setPlan(id: number, day: string | null, time: string | null): Mu
   return {};
 }
 
+/** Schedules (or clears) the day a single episode is planned to be watched. */
+export function setEpisodePlan(episodeId: number, day: string | null): MutationResult {
+  const clean = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+  d().run('UPDATE episodes SET plan_day = ? WHERE id = ?', [clean, episodeId]);
+  return {};
+}
+
 /** Replaces only the poster image of a title. */
 export function setPoster(id: number, poster: string | null): MutationResult {
   d().run('UPDATE titles SET poster = ? WHERE id = ?', [poster && poster.trim() ? poster : null, id]);
@@ -397,7 +428,8 @@ export function setEpisodeWatched(episodeId: number, watched: boolean): Mutation
     const now = nowIso();
     if (watched) {
       if (!row.watched) {
-        d().run('UPDATE episodes SET watched = 1, watched_at = ? WHERE id = ?', [now, episodeId]);
+        // Watching an episode fulfils its own plan, so the scheduled day is cleared.
+        d().run('UPDATE episodes SET watched = 1, watched_at = ?, plan_day = NULL WHERE id = ?', [now, episodeId]);
         insertLog(row.title_id, row.id, 'episode', POINTS_EPISODE, now);
         clearPlanIfDone(row.title_id);
         xp = POINTS_EPISODE;
@@ -421,7 +453,7 @@ export function setSeasonWatched(seasonId: number, watched: boolean): MutationRe
     if (watched) {
       for (const ep of eps) {
         if (!ep.watched) {
-          d().run('UPDATE episodes SET watched = 1, watched_at = ? WHERE id = ?', [now, ep.id]);
+          d().run('UPDATE episodes SET watched = 1, watched_at = ?, plan_day = NULL WHERE id = ?', [now, ep.id]);
           insertLog(ep.title_id, ep.id, 'episode', POINTS_EPISODE, now);
           xp += POINTS_EPISODE;
         }

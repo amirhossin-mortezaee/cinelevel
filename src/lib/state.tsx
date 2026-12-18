@@ -28,6 +28,7 @@ interface Actions {
     },
   ) => Promise<void>;
   setPlan: (id: number, day: string | null, time: string | null) => Promise<void>;
+  setEpisodePlan: (episodeId: number, day: string | null) => Promise<void>;
   setPoster: (id: number, poster: string | null) => Promise<void>;
   deleteTitle: (id: number) => Promise<void>;
   rate: (id: number, rating: number) => Promise<void>;
@@ -69,7 +70,7 @@ interface AppContextValue {
   actions: Actions;
 }
 
-const EMPTY_SNAPSHOT: Snapshot = { titles: [], logs: [], days: [], xp: 0, dbSize: 0 };
+const EMPTY_SNAPSHOT: Snapshot = { titles: [], logs: [], days: [], xp: 0, dbSize: 0, plannedEpisodes: [] };
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -177,6 +178,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     setPlan: async (id, day, time) => {
       await applyMutation(() => db.setPlan(id, day, time));
+    },
+    setEpisodePlan: async (episodeId, day) => {
+      await applyMutation(() => db.setEpisodePlan(episodeId, day));
     },
     setPoster: async (id, poster) => {
       await applyMutation(() => db.setPoster(id, poster));

@@ -43,6 +43,18 @@ export interface EpisodeRow {
   name: string | null;
   watched: number;
   watched_at: string | null;
+  /** Scheduled watch day for this episode (local YYYY-MM-DD), or null when not planned. */
+  plan_day: string | null;
+}
+
+/** An unwatched episode that has its own scheduled day (for the Plan tab and dashboard). */
+export interface PlannedEpisode {
+  episode_id: number;
+  title_id: number;
+  season_number: number;
+  episode_number: number;
+  episode_name: string | null;
+  plan_day: string;
 }
 
 export type LogKind = 'movie' | 'episode' | 'rewatch';
@@ -69,4 +81,6 @@ export interface Snapshot {
   days: string[];
   xp: number;
   dbSize: number;
+  /** Upcoming episode plans across all series, sorted by day. */
+  plannedEpisodes: PlannedEpisode[];
 }
